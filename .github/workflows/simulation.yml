@@ -63,4 +63,4 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: PYTHONPATH=src python -m coverage run --branch --source=src/hydra_umc_updater -m pytest tests -q
       - name: Report the coverage and fail under the floor
-        run: python -m coverage report -m --fail-under=81
+        run: python -m coverage report -m --fail-under=83
