@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0] - The README says that a short wait asked by GitHub is retried
 
 - **The README says that a short wait asked by GitHub is retried:** a 403 or 429 with `Retry-After` is tried again; other HTTP answers are not.
 
