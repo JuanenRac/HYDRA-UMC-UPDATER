@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **The READMEs state the measured test count:** the badge, the test section and the status table said 861 tests in the eight languages; the count measured by the runners is 943.
+
 - **More tests for the signature of the update manifest, the signed packages and the command line:** the Ed25519 code is checked against a reference implementation and refuses every malformed key, point, scalar and length; a list of trusted keys with any fault is refused whole, the validity window of a key is open at its start and closed at its end, and a half-signed manifest is never taken for a legacy one. A package is refused when its manifest lies about the version, when its folder is not an installation the updater can replace, or when it needs a crypto library that is missing; executable members stay executable, a rename that fails leaves nothing behind, and a download that is not https, too large or cut is a named failure. `install`, `update` and the train lookup are tested when GitHub is unreachable, when the project is unknown or in the wrong state, and the choice between the Qt window, the Tk fallback and the command line. The coverage floor of the simulation workflow goes from 78 to 83, below the 84 % measured on main.
 
 ## [0.6.0] - The README says that a short wait asked by GitHub is retried
