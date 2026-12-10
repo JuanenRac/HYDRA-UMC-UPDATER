@@ -369,6 +369,7 @@ train trash    [--list] [--json] [--empty --yes --i-understand] [--workspace PAT
 train make     --out FILE [--name NAME] [--from-release FILE] [--force] [--require-manifests] [--no-manifest-fill] [--workspace PATH]
 train sign     FILE --key-file PATH
 train keygen   [--out-dir PATH] [--name NAME]
+train pubkey   --key-file PATH
 ```
 
 - `plan` only reads. It explains, per repository and in `depends_on` order, what
@@ -418,12 +419,30 @@ train keygen   [--out-dir PATH] [--name NAME]
   `--require-manifests`; `--no-manifest-fill` skips the reading of the manifests altogether. It does not sign: when a signature is required it prints the next step, `train sign FILE --key-file PATH`.
 - `sign` writes `FILE.sig`, an Ed25519 signature of the exact bytes of the train, with a private key read
   from a file (`--key-file`, or `HYDRA_UMC_UPDATER_TRAIN_KEY_FILE`). It refuses a train the updater would
-  not read, a key file that is not 64 hexadecimal characters and, on Linux, a key file readable by anyone
-  but its owner. The key is never printed, put on a command line or stored by the updater.
+  not read, a key file that is neither 64 hexadecimal characters nor an unencrypted Ed25519 PEM key and, on
+  Linux, a key file readable by anyone but its owner. The key is never printed, put on a command line or stored
+  by the updater.
+- `pubkey` prints the public key of such a file, the one to pin on every machine that installs the trains.
 - `keygen` makes a new Ed25519 pair: `NAME.key` (private, 64 hexadecimal characters, owner only) and `NAME.pub`
   (public) in `~/.hydra-umc-keys` (or `--out-dir`). It never overwrites a file and prints only the paths and the
   public key, which is then pinned with `HYDRA_UMC_UPDATER_TRAIN_PUBKEY` or the `train_public_key` setting.
   The private key must stay out of every repository.
+
+**Making a signed release train with the release key** (the Ed25519 PEM key that signs the packages; it stays where it is):
+
+```bash
+# once, on each machine that installs: pin the public key (the command prints only the public key)
+hydra-umc-updater train pubkey --key-file ~/.hydra-umc-keys/hydra_release_ed25519.pem
+export HYDRA_UMC_UPDATER_TRAIN_PUBKEY=<the 64 characters it printed>
+
+# for each release: write the train from the checkouts, sign it, and check what it would install
+hydra-umc-updater train make --out release-train.json --require-manifests
+hydra-umc-updater train sign release-train.json --key-file ~/.hydra-umc-keys/hydra_release_ed25519.pem
+HYDRA_UMC_UPDATER_TRAINS=1 hydra-umc-updater train plan release-train.json --offline
+```
+
+`train make` lists the commit each checkout is on, so run it with every repository on the commit to release and with no uncommitted changes. Publish
+`release-train.json` and `release-train.json.sig` together.
 
 **The train file** has the shape of the family's `ecosystem-release.json`
 (`schema_version` `"1.0"`, `ecosystem` `"HYDRA-UMC"`, `repositories` with `name`,

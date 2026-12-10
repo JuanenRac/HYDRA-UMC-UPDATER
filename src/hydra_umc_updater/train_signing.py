@@ -15,7 +15,8 @@ whenever trains are on, a signature is required (fail closed). Explicitly `false
 turns it off. A damaged settings file means "required". With the signature required, a train with no signature,
 a wrong signature, no pinned key, an unusable key or no `cryptography` package is refused; nothing is ever assumed.
 
-Keys are raw 32-byte Ed25519 keys written as 64 hexadecimal characters. A private key is only ever read from a file
+Keys are Ed25519 keys: 64 hexadecimal characters (the raw 32 bytes) or, so that the key that signs the releases of the family also signs its trains,
+an unencrypted PEM file. A private key is only ever read from a file
 (never from a command line, never printed, never written by this tool), and on POSIX that file must not be readable
 by anyone but its owner. Every message names the file or the setting, never a key. Needs the optional `cryptography`
 package (`pip install "hydra-umc-updater[signing]"`); the rest of the updater stays standard-library only.
@@ -118,9 +119,24 @@ def _public_key_bytes(source: str) -> bytes:
             text = path.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeDecodeError) as error:
             raise TrainSigningError("the file with the pinned public key cannot be read") from error
+    if text.startswith("-----BEGIN PUBLIC KEY-----"):
+        return _raw_of_pem_public(text)
     if not _HEX_KEY.match(text):
-        raise TrainSigningError("the pinned public key must be 64 hexadecimal characters (a raw 32-byte Ed25519 key)")
+        raise TrainSigningError("the pinned public key must be 64 hexadecimal characters (a raw 32-byte Ed25519 key) or a PEM public key")
     return bytes.fromhex(text)
+
+
+def _raw_of_pem_public(text: str) -> bytes:
+    ed25519, _ = _ed25519()
+    from cryptography.hazmat.primitives import serialization
+
+    try:
+        key = serialization.load_pem_public_key(text.encode("ascii"))
+    except Exception as error:  # noqa: BLE001 - the library raises several kinds
+        raise TrainSigningError("the pinned PEM public key cannot be read") from error
+    if not isinstance(key, ed25519.Ed25519PublicKey):
+        raise TrainSigningError("the pinned PEM public key is not an Ed25519 key")
+    return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
 
 def _private_key_bytes(path: Path) -> bytes:
@@ -136,9 +152,33 @@ def _private_key_bytes(path: Path) -> bytes:
         text = path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError) as error:
         raise TrainSigningError(f"the private key file {path} cannot be read") from error
+    if text.startswith("-----BEGIN"):
+        return _raw_of_pem_private(text, path)
     if not _HEX_KEY.match(text):
-        raise TrainSigningError(f"the private key file {path} must hold 64 hexadecimal characters (a raw 32-byte Ed25519 key)")
+        raise TrainSigningError(f"the private key file {path} must hold 64 hexadecimal characters (a raw 32-byte Ed25519 key) or an unencrypted PEM key")
     return bytes.fromhex(text)
+
+
+def _raw_of_pem_private(text: str, path: Path) -> bytes:
+    ed25519, _ = _ed25519()
+    from cryptography.hazmat.primitives import serialization
+
+    try:
+        key = serialization.load_pem_private_key(text.encode("ascii"), password=None)
+    except Exception:  # noqa: BLE001 - the message of the library may quote the file
+        raise TrainSigningError(f"the private key file {path} is not a PEM key this tool can read (it must not have a password)") from None
+    if not isinstance(key, ed25519.Ed25519PrivateKey):
+        raise TrainSigningError(f"the private key file {path} is not an Ed25519 key")
+    return key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+
+
+def public_key_of(private_key_file: Path) -> str:
+    """The public key (64 hexadecimal characters) that belongs to a private key file: what the machines that install the trains pin."""
+    ed25519, _ = _ed25519()
+    from cryptography.hazmat.primitives import serialization
+
+    key = ed25519.Ed25519PrivateKey.from_private_bytes(_private_key_bytes(private_key_file))
+    return key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
 
 
 def sign_train_file(train_path: Path, private_key_file: Path) -> Path:

@@ -465,6 +465,20 @@ def cmd_train_sign(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_train_pubkey(args: argparse.Namespace) -> int:
+    """`train pubkey --key-file PATH`: print the public key of a private key file, to pin it. The private key is never printed."""
+    key_file = args.key_file or os.environ.get(train_signing.PRIVATE_KEY_FILE_ENV, "")
+    if not key_file:
+        print(f"ERROR: give the private key file with --key-file (or {train_signing.PRIVATE_KEY_FILE_ENV}).", file=sys.stderr)
+        return 1
+    try:
+        print(train_signing.public_key_of(Path(key_file)))
+    except train_signing.TrainSigningError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_train_keygen(args: argparse.Namespace) -> int:
     """`train keygen`: make a new Ed25519 pair for the trains. Only the public key and the paths are printed."""
     directory = Path(args.out_dir) if args.out_dir else train_signing.default_key_dir()
@@ -871,6 +885,10 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"File with the 64-hex-character private key, readable by its owner only (or {train_signing.PRIVATE_KEY_FILE_ENV}).",
     )
     sign_p.set_defaults(func=cmd_train_sign)
+
+    pubkey_p = train_sub.add_parser("pubkey", help="Print the public key of a private key file, to pin it on the machines that install the trains.")
+    pubkey_p.add_argument("--key-file", help="The private key file (or HYDRA_UMC_UPDATER_TRAIN_KEY_FILE).")
+    pubkey_p.set_defaults(func=cmd_train_pubkey)
 
     keygen_p = train_sub.add_parser(
         "keygen",

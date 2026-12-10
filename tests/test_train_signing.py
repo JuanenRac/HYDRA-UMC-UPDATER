@@ -152,6 +152,35 @@ def test_a_private_key_readable_by_others_is_refused(tmp_path, train_file):
         train_signing.sign_train_file(train_file, key_file)
 
 
+def test_a_pem_key_signs_a_train_the_updater_accepts(tmp_path, train_file, capsys):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    private = ed25519.Ed25519PrivateKey.generate()
+    key_file = tmp_path / "release.pem"
+    key_file.write_bytes(private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    if os.name == "posix":
+        key_file.chmod(0o600)
+    code, out, _ = cli(capsys, "pubkey", "--key-file", str(key_file))
+    assert code == 0
+    public = out.strip()
+    assert cli(capsys, "sign", str(train_file), "--key-file", str(key_file))[0] == 0
+    assert train.load_signed_train(train_file, public).repos
+    pub_pem = tmp_path / "release.pub.pem"
+    pub_pem.write_bytes(private.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+    assert train.load_signed_train(train_file, str(pub_pem)).repos
+
+
+def test_a_pem_key_that_is_not_usable_is_refused_without_echoing_it(tmp_path, train_file):
+    key_file = tmp_path / "bad.pem"
+    key_file.write_text("-----BEGIN PRIVATE KEY-----\nSECRETMATERIAL\n-----END PRIVATE KEY-----\n", encoding="utf-8")
+    if os.name == "posix":
+        key_file.chmod(0o600)
+    with pytest.raises(train_signing.TrainSigningError) as caught:
+        train_signing.sign_train_file(train_file, key_file)
+    assert "SECRETMATERIAL" not in str(caught.value)
+
+
 def test_a_malformed_private_key_is_refused_without_echoing_it(tmp_path, train_file):
     key_file = tmp_path / "bad.key"
     key_file.write_text("SECRET-NOT-HEX\n", encoding="utf-8")
