@@ -986,13 +986,13 @@ def _two_commit_checkout(tmp_path: Path) -> tuple[Path, str]:
     return local, old_head
 
 
-def test_signature_is_not_required_unless_asked_for(monkeypatch):
+def test_signature_is_required_unless_switched_off(monkeypatch):
     monkeypatch.delenv(install.REQUIRE_SIGNED_ENV, raising=False)
-    assert install.signature_required() is False
-    for value in ("1", "true", "YES", " on "):
+    assert install.signature_required() is True
+    for value in ("1", "true", "YES", " on ", ""):
         monkeypatch.setenv(install.REQUIRE_SIGNED_ENV, value)
         assert install.signature_required() is True, value
-    for value in ("", "0", "false", "no"):
+    for value in ("0", "false", "no", "off"):
         monkeypatch.setenv(install.REQUIRE_SIGNED_ENV, value)
         assert install.signature_required() is False, value
 
@@ -1032,7 +1032,7 @@ def test_a_candidate_whose_signature_verifies_goes_through(tmp_path: Path, monke
 
 def test_without_the_requirement_no_signature_is_ever_asked_for(tmp_path: Path, monkeypatch):
     _two_commit_checkout(tmp_path)
-    monkeypatch.delenv(install.REQUIRE_SIGNED_ENV, raising=False)
+    monkeypatch.setenv(install.REQUIRE_SIGNED_ENV, "0")
     monkeypatch.setattr(install, "verify_candidate_signature", lambda staging: pytest_fail())
     assert clone_or_pull(entry(), tmp_path).ok
 

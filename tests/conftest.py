@@ -19,7 +19,9 @@ def isolated_settings(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pyt
     saved language, workspace or signature requirement never changes a result."""
     path = tmp_path_factory.mktemp("settings") / "settings.json"
     monkeypatch.setattr(settings, "SETTINGS_PATH", path)
-    monkeypatch.delenv("HYDRA_UMC_UPDATER_REQUIRE_SIGNED", raising=False)
+    # the simulated repositories have unsigned commits: the tests that are not about the gate switch it off the explicit way
+    # (a test of the default removes this variable; a saved or an environment "on" still wins)
+    monkeypatch.setenv("HYDRA_UMC_UPDATER_REQUIRE_SIGNED", "0")
     for name in ("HYDRA_UMC_UPDATER_REQUIRE_SIGNED_TRAINS", "HYDRA_UMC_UPDATER_TRAIN_PUBKEY", "HYDRA_UMC_UPDATER_TRAIN_KEY_FILE"):
         monkeypatch.delenv(name, raising=False)
     # no test writes the ETag cache of whoever runs it

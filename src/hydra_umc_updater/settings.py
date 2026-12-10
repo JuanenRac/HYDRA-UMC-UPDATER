@@ -125,11 +125,16 @@ def settings_file_is_damaged() -> bool:
 
 
 def get_require_signed_commits() -> bool:
-    """Whether the saved settings ask for signed commits. A damaged settings
-    file counts as "yes" (fail closed)."""
+    """Whether commits must be signed. On unless the saved settings say a real
+    false; a damaged settings file counts as "yes" (fail closed)."""
     if settings_file_is_damaged():
         return True
-    return load_settings().get("require_signed_commits") is True
+    return load_settings().get("require_signed_commits") is not False
+
+
+def signed_commits_saved_on() -> bool:
+    """Whether the settings file itself asks for signed commits (or cannot be read), as opposed to the default."""
+    return settings_file_is_damaged() or load_settings().get("require_signed_commits") is True
 
 
 def save_require_signed_commits(required: bool) -> None:

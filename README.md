@@ -173,10 +173,10 @@ is written to `~/.hydra_umc_updater/logs/`.
   actually has. This tool never reimplements a project's own build
   steps.
 
-- **Optional signature gate**: a candidate's `build-test` script is code the candidate brings with it, run here before anything has proven that the commit is the maintainer's. With `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1` the updater first runs `git verify-commit` on the accepted candidate in the staging clone and, if the commit has no signature this machine trusts (a gpg key in the keyring, or an ssh signer in `gpg.ssh.allowedSignersFile`), stops there: nothing is built or run, and the live installation is left untouched. Off by default, because it needs a keyring on the machine that trusts the maintainer's key.
+- **Signature gate, on by default**: a candidate's `build-test` script is code the candidate brings with it, run here before anything has proven that the commit is the maintainer's. The updater first runs `git verify-commit` on the accepted candidate in the staging clone and, if the commit has no signature this machine trusts (a gpg key in the keyring, or an ssh signer in `gpg.ssh.allowedSignersFile`), stops there: nothing is built or run, and the live installation is left untouched. It needs a keyring on the machine that trusts the maintainer's key; a signed version train counts as the signature of the commits it names. Switching the gate off is explicit: `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=0` or `require_signed_commits: false` in the settings.
 
 - **A fresh `.venv` after each promotion**: when the installation being replaced had a `.venv`, the promoted checkout gets a new one (`python -m venv`, then `pip install -r requirements.txt` when the project has that file) instead of none; the old one stays inside the `.backup`. Turn it off with `HYDRA_UMC_UPDATER_RECREATE_VENV=0` or the saved setting `recreate_venv`. If it cannot be created the update is reported as failed and names the backup that still holds the old one.
-- **More safety nets**: one install or update at a time per workspace (lock file); a time limit on every git command and build-test, with no prompt for credentials; an unexpected error is a failed result in the window and the evidence file, never a window stuck on "working"; the signature gate also covers a first install and can be turned on in the saved settings (`require_signed_commits`; an unreadable settings file counts as on), with a red notice in the window while it is off; a local commit that makes a fast-forward impossible is named in the refusal; a fresh install whose build fails is removed again; stale staging folders are cleaned at the start of a run, and `--cli prune-backups [--keep N] [--dry-run]` removes old `<name>.backup-xxxxxxxx` folders on request only.
+- **More safety nets**: one install or update at a time per workspace (lock file); a time limit on every git command and build-test, with no prompt for credentials; an unexpected error is a failed result in the window and the evidence file, never a window stuck on "working"; the signature gate also covers a first install and can be changed in the saved settings (`require_signed_commits`; an unreadable settings file counts as on), with a red notice in the window while it is off; a local commit that makes a fast-forward impossible is named in the refusal; a fresh install whose build fails is removed again; stale staging folders are cleaned at the start of a run, and `--cli prune-backups [--keep N] [--dry-run]` removes old `<name>.backup-xxxxxxxx` folders on request only.
 
 <p align="center">
   <img src="images/HYDRA_UMC_UPDATER_INTERFACE_2.png" alt="HYDRA-UMC-UPDATER installation or update checkpoints in progress" width="100%">
@@ -249,7 +249,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 |---|---|---|
 | A new version that does not build leaves a half-updated project | The candidate is cloned, merged and built in a separate staging folder first; the installed folder is not touched until that succeeds, then two renames move it in and keep the old one as `<name>.backup` | `install.py` |
 | An update that is really a rollback, or that discards local work | The fetched manifest is validated and a lower version is rejected; only a fast-forward merge is used, and a tracked local edit stops the update loudly | `install.py`, `project_manifest.py` |
-| Running code from a commit that is not the maintainer's | With `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1` (or the saved setting) the cloned commit must pass `git verify-commit` before anything it brings is run; a missing tool, an unsigned commit or an unknown key all count as not signed | `install.py` |
+| Running code from a commit that is not the maintainer's | By default the cloned commit must pass `git verify-commit` (or be named by a signed version train) before anything it brings is run; a missing tool, an unsigned commit or an unknown key all count as not signed | `install.py` |
 
 **What it never does:** update by itself. Every install and update is a command someone runs, and the `GITHUB_TOKEN` it can read is optional and only needs read access.
 
@@ -258,7 +258,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 | Variable | Default | What it sets |
 |---|---|---|
 | `GITHUB_TOKEN` | none | optional read-only token; without one GitHub allows 60 requests per hour |
-| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `0` | `1`, `true`, `yes` or `on` requires a valid signature on the cloned commit |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | a valid signature is required on the cloned commit; `0`, `false`, `no` or `off` switches the check off |
 | `HYDRA_UMC_UPDATER_RECREATE_VENV` | on | `0` keeps the old virtual environment instead of making a fresh one after a promotion |
 | `--workspace` | the parent of this folder | folder that holds one subfolder per project |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | Attempts of the health check after a promotion (at most 10), with a growing wait between them (`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`, 2 s doubled each time, at most 30 s), to give a service time to start |

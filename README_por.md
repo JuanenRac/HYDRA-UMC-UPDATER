@@ -174,19 +174,10 @@ O **HYDRA-UMC-UPDATER** encontra, instala e atualiza os projetos HYDRA-UMC na m�
   próprio projeto (a verificação que não sobe versões - ver a secção 3) que
   ele realmente tiver. Esta ferramenta nunca reimplementa os passos de
   compilação de um projeto.
-- **Porta de assinatura opcional**: o script `build-test` de um candidato é
-  código que o próprio candidato traz consigo e que é executado aqui antes de
-  alguma coisa ter provado que o commit é do mantenedor. Com
-  `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1` o atualizador executa primeiro o
-  `git verify-commit` sobre o candidato aceite no clone de staging e, se o
-  commit não tiver uma assinatura em que esta máquina confie (uma chave gpg no
-  porta-chaves, ou um signatário ssh em `gpg.ssh.allowedSignersFile`), pára
-  aí: nada é compilado nem executado, e a instalação em uso fica intacta.
-  Desativada por defeito, porque exige na máquina um porta-chaves que confie
-  na chave do mantenedor.
+- **Barreira de assinatura, ligada por predefinição**: o script `build-test` de um candidato é código que o próprio candidato traz. Antes de o executar, o atualizador corre `git verify-commit` sobre o candidato aceite no clone de staging e, se o commit não tiver uma assinatura em que esta máquina confie (uma chave gpg no porta-chaves, ou um assinante ssh em `gpg.ssh.allowedSignersFile`), para aí: nada é compilado nem executado e a instalação em uso fica intacta. Um comboio de versões assinado conta como assinatura dos commits que indica. Desligá-la é uma escolha explícita: `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=0` ou `require_signed_commits: false` nas definições.
 
 - **Um `.venv` novo após cada promoção**: se a instalação substituída tinha um `.venv`, a cópia promovida recebe um novo (`python -m venv`, e depois `pip install -r requirements.txt` quando o projeto tem esse ficheiro) em vez de nenhum; o antigo fica dentro do `.backup`. Desativa-se com `HYDRA_UMC_UPDATER_RECREATE_VENV=0` ou com a definição guardada `recreate_venv`. Se não for possível criá-lo, a atualização é dada como falhada e indica a cópia de segurança que ainda guarda o antigo.
-- **Mais redes de segurança**: uma só instalação ou atualização de cada vez por área de trabalho (ficheiro de bloqueio); limite de tempo em cada comando git e em cada build-test, sem nunca pedir credenciais; um erro inesperado é um resultado falhado na janela e no ficheiro de evidências, nunca uma janela presa em "a trabalhar"; a barreira de assinatura abrange também uma primeira instalação e pode ser ativada nas definições guardadas (`require_signed_commits`; um ficheiro de definições ilegível conta como ativada), com um aviso vermelho na janela enquanto estiver desativada; um commit local que impede o avanço rápido é indicado na recusa; uma instalação nova cuja compilação falha é removida de novo; as pastas de staging antigas são limpas no início de uma execução, e `--cli prune-backups [--keep N] [--dry-run]` remove as pastas `<nome>.backup-xxxxxxxx` antigas apenas a pedido.
+- **Mais redes de segurança**: uma só instalação ou atualização de cada vez por área de trabalho (ficheiro de bloqueio); limite de tempo em cada comando git e em cada build-test, sem nunca pedir credenciais; um erro inesperado é um resultado falhado na janela e no ficheiro de evidências, nunca uma janela presa em "a trabalhar"; a barreira de assinatura abrange também uma primeira instalação e pode ser alterada nas definições guardadas (`require_signed_commits`; um ficheiro de definições ilegível conta como ativada), com um aviso vermelho na janela enquanto estiver desativada; um commit local que impede o avanço rápido é indicado na recusa; uma instalação nova cuja compilação falha é removida de novo; as pastas de staging antigas são limpas no início de uma execução, e `--cli prune-backups [--keep N] [--dry-run]` remove as pastas `<nome>.backup-xxxxxxxx` antigas apenas a pedido.
 
 <p align="center">
   <img src="images/HYDRA_UMC_UPDATER_INTERFACE_2.png" alt="HYDRA-UMC-UPDATER installation or update checkpoints in progress" width="100%">
@@ -257,7 +248,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 |---|---|---|
 | Uma versão nova que não compila deixa um projeto atualizado a meio | O candidato é primeiro clonado, fundido e compilado numa pasta de preparação à parte; a pasta instalada não é tocada até isso resultar, depois duas mudanças de nome colocam-na e guardam a antiga como `<name>.backup` | `install.py` |
 | Uma atualização que na verdade é um retrocesso, ou que descarta trabalho local | O manifesto obtido é validado e uma versão inferior é rejeitada; só se usa uma fusão fast-forward, e uma edição local rastreada pára a atualização de forma clara | `install.py`, `project_manifest.py` |
-| Executar código de um commit que não é do mantenedor | Com `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1` (ou a definição guardada) o commit clonado tem de passar `git verify-commit` antes de se executar o que traz; uma ferramenta em falta, um commit sem assinatura ou uma chave desconhecida contam como não assinado | `install.py` |
+| Executar código de um commit que não é do mantenedor | Por predefinição o commit clonado tem de passar `git verify-commit` (ou ser indicado por um comboio de versões assinado) antes de se executar o que traz; uma ferramenta em falta, um commit sem assinatura ou uma chave desconhecida contam como não assinado | `install.py` |
 
 **O que nunca faz:** atualizar-se sozinho. Cada instalação e atualização é um comando que alguém executa, e o `GITHUB_TOKEN` que pode ler é opcional e só precisa de acesso de leitura.
 
@@ -266,7 +257,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 | Variável | Predefinição | O que define |
 |---|---|---|
 | `GITHUB_TOKEN` | nenhum | token opcional só de leitura; sem ele o GitHub permite 60 pedidos por hora |
-| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `0` | `1`, `true`, `yes` ou `on` exige uma assinatura válida no commit clonado |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | é exigida uma assinatura válida no commit clonado; `0`, `false`, `no` ou `off` desliga a verificação |
 | `HYDRA_UMC_UPDATER_RECREATE_VENV` | ativo | `0` mantém o ambiente virtual antigo em vez de criar um novo depois de uma promoção |
 | `--workspace` | a pasta que contém esta | pasta que contém uma subpasta por projeto |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | Tentativas da verificação de saúde após uma promoção (no máximo 10), com uma espera crescente entre elas (`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`, 2 s duplicados de cada vez, no máximo 30 s), para dar tempo a um serviço para arrancar |

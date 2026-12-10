@@ -830,31 +830,31 @@ for _language, _log_copy in _LOG_COPY.items():
 _SIGNATURE_COPY: dict[str, dict[str, str]] = {
     "en": {
         "checkpoint_signature": "Signature check",
-        "signature_off_warning": "Commit signatures are NOT checked: a project's build script runs without proof of who published it. Set HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 to require them.",
+        "signature_off_warning": "Commit signatures are NOT checked: a project's build script runs without proof of who published it. The check was switched off: set HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 to require them again.",
     },
     "es": {
         "checkpoint_signature": "Comprobación de firma",
-        "signature_off_warning": "Las firmas de los commits NO se comprueban: el script de compilación de un proyecto se ejecuta sin prueba de quién lo publicó. Define HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 para exigirlas.",
+        "signature_off_warning": "Las firmas de los commits NO se comprueban: el script de compilación de un proyecto se ejecuta sin prueba de quién lo publicó. La comprobación se ha desactivado: define HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 para volver a exigirlas.",
     },
     "fr": {
         "checkpoint_signature": "Vérification de la signature",
-        "signature_off_warning": "Les signatures des commits ne sont PAS vérifiées : le script de build d'un projet s'exécute sans preuve de son éditeur. Définissez HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 pour les exiger.",
+        "signature_off_warning": "Les signatures des commits ne sont PAS vérifiées : le script de build d'un projet s'exécute sans preuve de son éditeur. La vérification a été désactivée : définissez HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 pour les exiger à nouveau.",
     },
     "it": {
         "checkpoint_signature": "Verifica della firma",
-        "signature_off_warning": "Le firme dei commit NON vengono verificate: lo script di build di un progetto viene eseguito senza prova di chi lo ha pubblicato. Imposta HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 per richiederle.",
+        "signature_off_warning": "Le firme dei commit NON vengono verificate: lo script di build di un progetto viene eseguito senza prova di chi lo ha pubblicato. La verifica è stata disattivata: imposta HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 per richiederle di nuovo.",
     },
     "de": {
         "checkpoint_signature": "Signaturprüfung",
-        "signature_off_warning": "Commit-Signaturen werden NICHT geprüft: Das Build-Skript eines Projekts läuft ohne Nachweis, wer es veröffentlicht hat. Mit HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 werden sie verlangt.",
+        "signature_off_warning": "Commit-Signaturen werden NICHT geprüft: Das Build-Skript eines Projekts läuft ohne Nachweis, wer es veröffentlicht hat. Die Prüfung wurde abgeschaltet: Mit HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 werden sie wieder verlangt.",
     },
     "zh": {
         "checkpoint_signature": "签名检查",
-        "signature_off_warning": "未检查提交签名：项目的构建脚本在无法证明发布者身份的情况下运行。设置 HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 可强制要求签名。",
+        "signature_off_warning": "未检查提交签名：项目的构建脚本在无法证明发布者身份的情况下运行。该检查已被关闭：设置 HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 可重新强制要求签名。",
     },
     "ja": {
         "checkpoint_signature": "署名の確認",
-        "signature_off_warning": "コミットの署名は確認されていません。プロジェクトのビルドスクリプトは、公開者を証明するものなしに実行されます。HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 を設定すると署名が必須になります。",
+        "signature_off_warning": "コミットの署名は確認されていません。プロジェクトのビルドスクリプトは、公開者を証明するものなしに実行されます。この確認はオフにされています。HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 を設定すると再び署名が必須になります。",
     },
 }
 

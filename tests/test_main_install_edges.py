@@ -104,7 +104,7 @@ def test_the_note_the_missing_signature_warning_and_every_result_are_printed(stu
     out, err = capsys.readouterr()
     assert "Note: needs the CAN dongle" in out and "Installing HYDRA-UMC-DEMO" in out
     assert "OK  cloned" in out and "FAIL the build failed" in out
-    assert "commit signatures are NOT being checked" in err
+    assert "commit signatures are switched off" in err
     assert stubs["calls"] == [("HYDRA-UMC-DEMO", tmp_path.resolve(), False)]
 
 

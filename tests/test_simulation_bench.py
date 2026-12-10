@@ -116,7 +116,7 @@ def plan_of(count: int) -> deploy_plan.DeployPlan:
 
 def test_the_applier_stops_at_the_first_failure_for_every_seed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(install.OS_DEPLOY_ENV, "1")
-    monkeypatch.delenv(install.REQUIRE_SIGNED_ENV, raising=False)
+    monkeypatch.setenv(install.REQUIRE_SIGNED_ENV, "0")  # the signature has its own test below
     for seed in SEEDS:
         rng = random.Random(seed)
         count = rng.randint(1, 8)
@@ -148,7 +148,7 @@ def test_nothing_is_deployed_without_confirmation_or_the_switch(tmp_path: Path, 
         confirmed = rng.random() < 0.5
         switch = rng.choice(["0", "off", "no", "false", "1", "on"])
         monkeypatch.setenv(install.OS_DEPLOY_ENV, switch)
-        monkeypatch.delenv(install.REQUIRE_SIGNED_ENV, raising=False)
+        monkeypatch.setenv(install.REQUIRE_SIGNED_ENV, "0")
         before = len(called)
         outcome = deploy_plan.apply_plan(plan_of(2), tmp_path, confirmed=confirmed, deploy=device)
         if confirmed and switch in {"1", "on"}:

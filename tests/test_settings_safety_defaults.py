@@ -22,9 +22,9 @@ OFF_UNLESS_TRUE = [
     (settings.get_evidence_export_allow_plain_http, "evidence_export_allow_plain_http", False, False),
     (settings.get_image_release_require_tag, "image_release_require_tag", False, False),
     (settings.get_install_from_train, "install_from_train", False, False),
-    (settings.get_require_signed_commits, "require_signed_commits", False, True),
 ]
 ON_UNLESS_FALSE = [
+    (settings.get_require_signed_commits, "require_signed_commits", True, True),
     (settings.get_require_signed_packages, "require_signed_packages", True, True),
     (settings.get_recreate_venv, "recreate_venv", True, True),
 ]

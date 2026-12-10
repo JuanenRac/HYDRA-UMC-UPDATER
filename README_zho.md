@@ -124,10 +124,10 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 - **单一解析实现**（`version_parse.py`）在本地读取和 GitHub 抓取之间共享，因此本地检出和 GitHub 抓取绝不会被两个独立漂移的正则表达式分别解读。
 - **安装/更新**：`git clone`（安装）之后作为单独的一步再编译。更新一个已存在的检出则改为「通过验证实现原子性」：候选版本先被克隆、进行快进合并（绝不使用强制重置，因此真实的本地修改会明确失败，而非被丢弃），然后首先在一个完全独立的暂存克隆中编译/验证——只有当那次暂存编译真正成功时，实际安装才会被触碰（通过两次连续的目录重命名，之前的安装会被保留在 `<name>.backup-xxxxxxxx` 中，而不是被删除）。在最终提升之前的任何时刻发生编译失败、检出分叉/存在未提交修改、崩溃或磁盘写满，都会让之前的安装完全不受影响、继续保持可运行——详见 `install.py` 自身 `clone_or_pull` 的 docstring。暂存克隆自身的 git 远程仓库会在创建后立即恢复为真实的 GitHub 上游（否则一个普通的本地克隆会指向旧的安装路径，一旦被提升就会在不知不觉中终止所有未来的更新），并且已安装检出自身真实的本地数据（任何 git 视为未跟踪或被忽略的内容——`data/settings.json` 及类似文件，不包括可重新生成的构建产物）会在编译前被带入暂存克隆，这样一个项目自身真实的运行状态就能在更新后保留下来，而不是被困在保留的 `.backup` 检出中。无论哪种情况，只要该项目自身实际拥有 `build-test.sh`/`build-test.bat`（不递增版本号的检查——见第 3 节），就会运行它。本工具从不重新实现某个项目自身的构建步骤。
 
-- **可选的签名检查**：候选版本的 `build-test` 脚本是候选版本自带的代码，会在任何东西证明该提交确属维护者之前就在本机运行。设置 `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1` 后，更新器会先在暂存克隆中对已接受的候选版本执行 `git verify-commit`；若该提交没有本机信任的签名（密钥环中的 gpg 密钥，或 `gpg.ssh.allowedSignersFile` 中的 ssh 签名者），就在此停止：不会构建也不会运行任何内容，正在使用的安装保持原样。默认关闭，因为它需要本机上有信任维护者密钥的密钥环。
+- **签名检查（默认开启）**：候选版本的 `build-test` 脚本是候选版本自带的代码。运行之前，更新器会先在暂存克隆中对已接受的候选版本执行 `git verify-commit`；若该提交没有本机信任的签名（密钥环中的 gpg 密钥，或 `gpg.ssh.allowedSignersFile` 中的 ssh 签名者），就在此停止：不会构建也不会运行任何内容，正在使用的安装保持原样。已签名的版本列车视为其所列提交的签名。关闭需要明确指定：`HYDRA_UMC_UPDATER_REQUIRE_SIGNED=0`，或在设置中写 `require_signed_commits: false`。
 
 - **每次升级后重建 `.venv`**：被替换的安装若有 `.venv`，升级后的检出会得到一个新的（`python -m venv`，项目有 `requirements.txt` 时再执行 `pip install -r requirements.txt`），而不是什么都没有；旧的留在 `.backup` 中。可用 `HYDRA_UMC_UPDATER_RECREATE_VENV=0` 或已保存的设置 `recreate_venv` 关闭。若无法创建，更新会被报告为失败，并指出仍保存着旧 `.venv` 的备份。
-- **更多安全保障**：每个工作区同一时间只运行一次安装或更新（锁文件）；每条 git 命令和每个 build-test 都有时间限制，且绝不会索要凭据；意外错误会在窗口和证据文件中表现为失败结果，而不会让窗口永远停在"工作中"；签名检查也适用于首次安装，并可在已保存的设置中开启（`require_signed_commits`；无法读取的设置文件视为开启），关闭期间窗口会显示红色提示；导致无法快进的本地提交会在拒绝信息中点名；构建失败的全新安装会被再次移除；过期的暂存文件夹会在每次运行开始时清理，`--cli prune-backups [--keep N] [--dry-run]` 仅在你要求时才删除旧的 `<名称>.backup-xxxxxxxx` 文件夹。
+- **更多安全保障**：每个工作区同一时间只运行一次安装或更新（锁文件）；每条 git 命令和每个 build-test 都有时间限制，且绝不会索要凭据；意外错误会在窗口和证据文件中表现为失败结果，而不会让窗口永远停在"工作中"；签名检查也适用于首次安装，并可在已保存的设置中更改（`require_signed_commits`；无法读取的设置文件视为开启），关闭期间窗口会显示红色提示；导致无法快进的本地提交会在拒绝信息中点名；构建失败的全新安装会被再次移除；过期的暂存文件夹会在每次运行开始时清理，`--cli prune-backups [--keep N] [--dry-run]` 仅在你要求时才删除旧的 `<名称>.backup-xxxxxxxx` 文件夹。
 
 <p align="center">
   <img src="images/HYDRA_UMC_UPDATER_INTERFACE_2.png" alt="HYDRA-UMC-UPDATER 安装或更新期间的真实检查点" width="100%">
@@ -175,7 +175,7 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 |---|---|---|
 | 无法构建的新版本留下更新到一半的项目 | 候选版本先在单独的暂存文件夹中克隆、合并并构建；成功之前不会碰已安装的文件夹，成功后通过两次重命名换入，并把旧版本保留为 `<name>.backup` | `install.py` |
 | 实际上是回滚的更新，或丢弃本地工作的更新 | 获取的清单会经过校验，较低的版本会被拒绝；只使用快进合并，已跟踪的本地修改会让更新明确停止 | `install.py`, `project_manifest.py` |
-| 运行并非维护者提交的代码 | 设置 `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1`（或已保存的设置）后，克隆的提交必须先通过 `git verify-commit`，才会运行其中的任何内容；缺少工具、提交未签名或密钥未知都视为未签名 | `install.py` |
+| 运行并非维护者提交的代码 | 默认情况下，克隆的提交必须先通过 `git verify-commit`（或列在已签名的版本列车中），才会运行其中的任何内容；缺少工具、提交未签名或密钥未知都视为未签名 | `install.py` |
 
 **它绝不做的事：** 自行更新。每一次安装和更新都是有人运行的命令，它可读取的 `GITHUB_TOKEN` 是可选的，且只需要读取权限。
 
@@ -184,7 +184,7 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 | 变量 | 默认值 | 设置内容 |
 |---|---|---|
 | `GITHUB_TOKEN` | 无 | 可选的只读令牌；没有它时 GitHub 每小时允许 60 次请求 |
-| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `0` | `1`、`true`、`yes` 或 `on` 要求克隆的提交带有有效签名 |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | 克隆的提交必须带有有效签名；`0`、`false`、`no` 或 `off` 关闭该检查 |
 | `HYDRA_UMC_UPDATER_RECREATE_VENV` | 开启 | `0` 表示升级后保留旧虚拟环境，而不是新建一个 |
 | `--workspace` | 本文件夹的上级文件夹 | 每个项目一个子文件夹的父文件夹 |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | 升级后健康检查的尝试次数（最多 10 次），每次之间等待时间递增（`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`，2 秒，每次翻倍，最多 30 秒），给服务留出启动时间 |

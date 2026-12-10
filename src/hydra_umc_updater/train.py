@@ -38,7 +38,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import settings
@@ -95,6 +95,8 @@ class Train:
     name: str
     repos: tuple[TrainRepo, ...]
     digest: str | None = None
+    #: True only for a train read with `load_signed_train`: its signature was checked against the pinned key.
+    signed: bool = field(default=False, compare=False)
 
     def by_name(self) -> dict[str, TrainRepo]:
         return {repo.name: repo for repo in self.repos}
@@ -216,7 +218,7 @@ def load_signed_train(path: Path, public_key: str | None) -> Train:
         text = train_signing.read_verified(path, public_key)
     except train_signing.TrainSigningError as exc:
         raise TrainError(f"signature check failed: {exc}") from exc
-    return parse_train(text, default_name=path.stem)
+    return replace(parse_train(text, default_name=path.stem), signed=True)
 
 
 def train_to_json(train: Train) -> str:
@@ -497,7 +499,7 @@ def apply_train(
     if remember:
         _write_first_installed(workspace_root, plan.train.name, first_installed)
     for item in plan.changes:
-        pin = PinSpec(item.commit, item.version, _manifest_digest_of(plan.train, item.name), allow_downgrade=item.action == "downgrade")
+        pin = PinSpec(item.commit, item.version, _manifest_digest_of(plan.train, item.name), allow_downgrade=item.action == "downgrade", signed_train=plan.train.signed)
         results = installer(entries[item.name], workspace_root, build=build, progress=progress, pin=pin)
         outcome.messages.extend(f"{item.name}: {r.message}" for r in results)
         if not results or not all(r.ok for r in results):

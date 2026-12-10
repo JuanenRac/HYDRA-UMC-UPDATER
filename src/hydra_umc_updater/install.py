@@ -82,12 +82,14 @@ _JOURNAL_FILENAME = f"{_PROFILE.file_prefix}_promotion_journal.json"
 # built carries a signature `git verify-commit` accepts. A build-test script is
 # code the candidate brings with it, run on this machine before anything has
 # proven the commit is the maintainer's, so a signature is the only thing that
-# stands between a rewritten upstream and a shell. Off by default because
-# verifying needs a keyring that trusts the maintainer's key (gpg or ssh
-# `allowedSignersFile`) configured on this machine. It is switched on either by
-# this environment variable or by the saved `require_signed_commits` setting;
-# a settings file that exists but cannot be read counts as "required" so a
-# damaged file never silently turns the gate off.
+# stands between a rewritten upstream and a shell. ON by default: this machine
+# needs a keyring that trusts the maintainer's key (gpg, or ssh with
+# `allowed_signers_file`), or installs from a signed version train (its Ed25519
+# signature, checked against the pinned key, covers the exact commit ids).
+# Switching it off is an explicit choice: this environment variable set to 0,
+# false, no or off, or `require_signed_commits: false` in the saved settings.
+# A saved `true` wins over the environment, and a settings file that exists but
+# cannot be read counts as "required" so a damaged file never turns the gate off.
 REQUIRE_SIGNED_ENV = _PROFILE.env_name("REQUIRE_SIGNED")
 
 #: How long one git command may run before it is abandoned, and the same for a
@@ -301,9 +303,17 @@ def recreate_venv(checkout: Path, previous: Path, *, progress: ProgressCallback 
 
 
 def signature_required() -> bool:
-    if os.environ.get(REQUIRE_SIGNED_ENV, "").strip().lower() in {"1", "true", "yes", "on"}:
+    value = os.environ.get(REQUIRE_SIGNED_ENV, "").strip().lower()
+    if value in {"1", "true", "yes", "on"}:
         return True
+    if value in {"0", "false", "no", "off"}:
+        return settings.signed_commits_saved_on()  # an explicit saved "on" is not undone by the environment
     return settings.get_require_signed_commits()
+
+
+def _needs_commit_signature(pin: PinSpec | None) -> bool:
+    """Whether the commit about to be built has to carry its own signature: not when it was named by a version train whose signature was checked."""
+    return signature_required() and not (pin is not None and pin.signed_train)
 
 
 def verify_candidate_signature(staging_path: Path, ref: str = "HEAD") -> tuple[bool, str]:
@@ -749,12 +759,14 @@ class PinSpec:
 
     The commit must be part of the published history of the remote, the manifest at that commit must name `version`
     when one is given, and its sha256 must be `manifest_sha256` when one is given. `allow_downgrade` lifts the
-    anti-rollback rule for this one target (a train going back to the previous train)."""
+    anti-rollback rule for this one target (a train going back to the previous train). `signed_train` says the pin comes
+    from a train whose signature was checked against the pinned key, which stands for the signature of the commit."""
 
     commit: str
     version: str | None = None
     manifest_sha256: str | None = None
     allow_downgrade: bool = False
+    signed_train: bool = False
 
 
 def _check_pin(path: Path, pin: PinSpec, entry: ProjectEntry, upstream: str) -> tuple[ProjectManifest | None, str | None]:
@@ -802,7 +814,7 @@ def resolve_train_pin(entry: ProjectEntry) -> PinSpec:
     repo = wanted.by_name().get(entry.name)
     if repo is None:
         raise ReleaseError("train_missing", f"{entry.name} is not listed in the version train {wanted.name}", repo=entry.name)
-    return PinSpec(commit=repo.commit, version=repo.version, manifest_sha256=repo.manifest_sha256)
+    return PinSpec(commit=repo.commit, version=repo.version, manifest_sha256=repo.manifest_sha256, signed_train=wanted.signed)
 
 
 def resolve_release_pin(entry: ProjectEntry) -> PinSpec:
@@ -892,7 +904,7 @@ def clone_or_pull(
             if problem is not None:
                 _rmtree_best_effort(staging_path)
                 return InstallResult(False, f"{problem} - nothing was installed")
-        if signature_required():
+        if _needs_commit_signature(pin):
             # The first install runs the project's own build-test script just
             # like an update does, so it goes through the same gate: nothing
             # unsigned is moved into place, let alone built.
@@ -902,7 +914,7 @@ def clone_or_pull(
                 _rmtree_best_effort(staging_path)
                 return InstallResult(
                     False,
-                    f"the cloned commit has no valid signature ({REQUIRE_SIGNED_ENV} or the saved setting requires one) - "
+                    f"the cloned commit has no valid signature (one is required unless {REQUIRE_SIGNED_ENV}=0 or the saved setting says otherwise) - "
                     "nothing was built or run, and nothing was installed",
                     signature_detail,
                 )
@@ -994,14 +1006,14 @@ def clone_or_pull(
         )
 
     if not verify_build:
-        if signature_required():
+        if _needs_commit_signature(pin):
             # The same gate as the first install and the staged update: an unsigned commit is not moved onto the installed checkout.
             _checkpoint(progress, "signature", "Verifying the signature of the accepted candidate before it replaces the installed checkout.")
             signed, signature_detail = verify_candidate_signature(path, pin.commit if pin is not None else "FETCH_HEAD")
             if not signed:
                 return InstallResult(
                     False,
-                    f"the accepted commit has no valid signature ({REQUIRE_SIGNED_ENV} or the saved setting requires one) - nothing was changed",
+                    f"the accepted commit has no valid signature (one is required unless {REQUIRE_SIGNED_ENV}=0 or the saved setting says otherwise) - nothing was changed",
                     signature_detail,
                 )
         _checkpoint(progress, "validation", "Applying the accepted candidate with a fast-forward-only merge.")
@@ -1114,14 +1126,14 @@ def clone_or_pull(
             _command_output(result),
         )
 
-    if signature_required():
+    if _needs_commit_signature(pin):
         _checkpoint(progress, "signature", "Verifying the signature of the candidate commit before running anything it brings.")
         signed, signature_detail = verify_candidate_signature(staging_path)
         if not signed:
             _rmtree_best_effort(staging_path)
             return InstallResult(
                 False,
-                f"candidate commit {candidate_sha[:12]} has no valid signature ({REQUIRE_SIGNED_ENV} is set) - "
+                f"candidate commit {candidate_sha[:12]} has no valid signature (one is required unless {REQUIRE_SIGNED_ENV}=0 or the saved setting says otherwise) - "
                 f"nothing was built or run, and {path} was left completely untouched",
                 signature_detail,
             )

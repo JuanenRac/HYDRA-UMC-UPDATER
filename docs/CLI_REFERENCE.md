@@ -491,12 +491,15 @@ and `remove_new`.
   "another install or update is already running".
 - Every git command is stopped after 300 s and every `build-test` after
   1800 s, and none of them may stop to ask for credentials.
-- `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1`, or `require_signed_commits` in
-  `~/.hydra_umc_updater_settings.json` (an unreadable settings file counts as
-  on), requires the candidate commit to carry a signature `git verify-commit`
-  accepts, for a first install as well as for an update. An ssh signature is
-  checked against the file named by `allowed_signers_file` in the same
-  settings, when it is set.
+- By default the candidate commit must carry a signature `git verify-commit`
+  accepts, for a first install as well as for an update, before anything it
+  brings is run. An ssh signature is checked against the file named by
+  `allowed_signers_file` in `~/.hydra_umc_updater_settings.json`, when it is
+  set. A commit named by a version train whose signature was checked needs no
+  signature of its own. `HYDRA_UMC_UPDATER_REQUIRE_SIGNED=0`, or
+  `require_signed_commits: false` in the settings, switches the check off (a
+  saved `true` wins over the variable, and an unreadable settings file counts
+  as on).
 - A project that declares a service port and a health path is checked after its
   checkout is replaced, and the update counts as done only when the check
   answers with a 2xx. By default that is one attempt.

@@ -271,8 +271,8 @@ def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> i
         print(f"Note: {entry.note}")
     if not signature_required():
         print(
-            "Note: commit signatures are NOT being checked before a project's build script runs "
-            "(set HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1 or save require_signed_commits in the settings).",
+            "WARNING: commit signatures are switched off: a project's build script runs without proof of who published it "
+            "(remove HYDRA_UMC_UPDATER_REQUIRE_SIGNED=0 and require_signed_commits: false to check them again).",
             file=sys.stderr,
         )
     print(f"{'Updating' if expect_installed else 'Installing'} {entry.name} into {workspace_root} ...")
