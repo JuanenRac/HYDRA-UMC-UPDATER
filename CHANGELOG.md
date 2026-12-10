@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **The SDK is pinned to its release 0.8.0.0:** every reference to HYDRA-UMC-SDK in this repository (dependency and workflows) names that tag.
+
 - **A version train can be signed with the key that signs the releases:** `train sign` and the pinned public key also take an Ed25519 PEM file, and `train pubkey --key-file PATH` prints the public key to pin. The steps to make, sign and check a release train are in `docs/CLI_REFERENCE.md`. Tests added.
 
 - **Nothing a repository brings is run without a signature, by default:** the commit that would be built must pass `git verify-commit`, or be named by a version train whose signature was checked against the pinned key. A machine with no key configured, and an unsigned head, now get a refusal and keep the installed version. Updating from GitHub works as before once the signature is there; switching the check off is explicit (`HYDRA_UMC_UPDATER_REQUIRE_SIGNED=0` or `require_signed_commits: false`) and the window and the command line say so.
