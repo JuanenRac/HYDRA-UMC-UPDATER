@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **The README is regenerated from its source:** the iOS app is listed as SwiftUI in the related repositories, in the eight languages.
+
 - **The coverage floor goes from 83 to 91 %:** the tests reach 91 %.
 
 - **The baseline job also refreshes the package lists before installing the libraries of the Qt window.**
