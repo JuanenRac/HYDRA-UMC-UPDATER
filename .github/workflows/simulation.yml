@@ -61,7 +61,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: PYTHONPATH=src xvfb-run -a python -m coverage run --branch --source=src/hydra_umc_updater -m pytest tests -q
       - name: Report the coverage and fail under the floor
-        run: python -m coverage report -m --fail-under=83
+        run: python -m coverage report -m --fail-under=91
       - name: Say the share of lines and of branches that ran
         run: |
           python -m coverage json -o "$RUNNER_TEMP/coverage.json"
