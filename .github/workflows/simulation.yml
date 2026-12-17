@@ -38,7 +38,7 @@ jobs:
 
   coverage:
     name: Measure coverage and keep the floor
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # the branch count of coverage and the packages of apt are those of this image
     timeout-minutes: 45
     steps:
       - name: Check out repository
@@ -53,6 +53,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
           python -m pip install ".[dev,gui]" coverage
       - name: Run the tests under coverage (statements and branches)
@@ -61,3 +62,7 @@ jobs:
         run: PYTHONPATH=src python -m coverage run --branch --source=src/hydra_umc_updater -m pytest tests -q
       - name: Report the coverage and fail under the floor
         run: python -m coverage report -m --fail-under=83
+      - name: Say the share of lines and of branches that ran
+        run: |
+          python -m coverage json -o "$RUNNER_TEMP/coverage.json"
+          python -c "import json,sys; t=json.load(open(sys.argv[1]))[\"totals\"]; print(\"LINES %.2f BRANCHES %.2f\" % (100*t[\"covered_lines\"]/t[\"num_statements\"], 100*t[\"covered_branches\"]/t[\"num_branches\"]))" "$RUNNER_TEMP/coverage.json"
