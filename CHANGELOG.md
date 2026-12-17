@@ -4,6 +4,8 @@
 
 - **The coverage job refreshes the package lists before installing the libraries of the Qt window, runs on the pinned Ubuntu 24.04 image and says the share of lines and of branches apart:** it failed with a package that was no longer on the mirror, and the branch count of the coverage figure depends on the image.
 
+- **The Tk window of the fallback interface is tested for real:** `tests/test_gui_tk_window.py` opens the window on a virtual screen and checks the tree of rows, the counters, the state of each row, the deploy filter, the notes, the switch of all languages, the refusals of install and update, the install thread with progress, success and failure, the list that comes back from GitHub, the workspace chooser and the About window. The coverage job starts the virtual screen (`xvfb`) so these tests run there; where Tk or a screen is missing they are skipped.
+
 ## [0.6.1] - Signed update train and SDK 0.8.0.0
 
 - **The shared tool lock no longer names the removed workflow:** `tools/shared_tools.lock.json` drops `dashboard-dispatch.yml`, which is not part of the repository any more.
