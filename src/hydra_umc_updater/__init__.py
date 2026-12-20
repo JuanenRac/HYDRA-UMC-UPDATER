@@ -1,3 +1,5 @@
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
 """HYDRA-UMC-UPDATER - detects, installs, and manually updates every one of
 the HYDRA-UMC ecosystem's own projects on the machine it runs on (the real
 CM5, or a dev machine with the same sibling-directory checkout layout).
