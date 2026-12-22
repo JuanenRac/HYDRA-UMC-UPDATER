@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Tests
+
+- **Tests for the gaps of the release choice and of the version reader:** `tests/test_release_channel_edges.py` and `tests/test_version_parse_edges.py` pin the exact limits (a repository name of 100 and of 101 characters, tags that are not versions, flags that are not the boolean true, a chain of two and of three tag objects, a commit that is not forty lower-case hexadecimal characters, failures while reading the list or resolving the tag) and the point where the fourth component of a version starts to count.
+
 ### Changed
 
 - The name and e-mail of the author are now in the file headers.
