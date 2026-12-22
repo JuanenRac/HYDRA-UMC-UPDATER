@@ -68,10 +68,10 @@ FIRST_INSTALLED_FILE = "first-installed.json"
 TRASH_DIR = "trash"
 PLAN_SCHEMA_VERSION = "1.0"
 
-_NAME = re.compile(rf"^{re.escape(_PROFILE.repo_prefix)}(-[A-Z0-9-]+)?$")
-_VERSION = re.compile(r"^\d+(?:\.\d+){2,3}$")
-_COMMIT = re.compile(r"^[0-9a-f]{40}$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_NAME = re.compile(rf"^{re.escape(_PROFILE.repo_prefix)}(-[A-Z0-9-]+)?\Z")
+_VERSION = re.compile(r"^\d+(?:\.\d+){2,3}\Z")
+_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
+_SHA256 = re.compile(r"^[0-9a-f]{64}\Z")
 _TOP_KEYS = {"schema_version", "ecosystem", "name", "digest", "repositories"}
 _REPO_KEYS = {"name", "version", "commit", "manifest_sha256", "depends_on", "requires_min"}
 

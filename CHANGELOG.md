@@ -6,6 +6,10 @@
 
 - **Tests for the gaps of the release choice and of the version reader:** `tests/test_release_channel_edges.py` and `tests/test_version_parse_edges.py` pin the exact limits (a repository name of 100 and of 101 characters, tags that are not versions, flags that are not the boolean true, a chain of two and of three tag objects, a commit that is not forty lower-case hexadecimal characters, failures while reading the list or resolving the tag) and the point where the fourth component of a version starts to count.
 
+### Fixed
+
+- **A final line break no longer passes as part of a version, a tag, a repository name, a commit or a digest:** the exact patterns ended in `$`, which also matches just before a trailing newline, so `v1.0.0` followed by a line break was taken as a release tag and a repository name or commit with one was accepted. They now end in `\Z`. `Version.from_string` also refused nothing that `int()` takes (spaces, a sign, `1_0`, non-ASCII digits, a final line break); it now accepts only plain digits. Covered by `tests/test_strict_version_text.py`.
+
 ### Changed
 
 - The name and e-mail of the author are now in the file headers.

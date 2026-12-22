@@ -35,6 +35,9 @@ class Version:
 
     @classmethod
     def from_string(cls, text: str) -> "Version":
+        # int() alone also takes spaces, a sign, a final newline, "1_0" and non-ASCII digits: only plain digits are a version
+        if not isinstance(text, str) or re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}", text) is None:
+            raise ValueError(f"not a MAJOR.MINOR.PATCH[.BUILD] version: {text!r}")
         parts = [int(part) for part in text.split(".")]
         if len(parts) == 3:
             return cls(parts[0], parts[1], parts[2])
