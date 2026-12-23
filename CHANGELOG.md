@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The pictures of the README are taken again from the current window with made-up data; the capture tool now writes all three of them.
 - The lock of the shared tools records the current text of `tools/status_lights.py` and `tools/universal_readme_check.py`.
 - The name and e-mail of the author are now in the file headers.
 
