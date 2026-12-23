@@ -18,7 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = next(path.name for path in (ROOT / "src").iterdir() if (path / "common_gate.py").is_file())
-SHARED_DIGEST = "e351d2d48c75113456082f21750381afe1498eb96390c9c1365890274ba308c7"
+SHARED_DIGEST = "13f5afa585acb815a8b92a4fb235b94c320565e85cd8ec36d58ddf37f8423b12"
 SIBLINGS = (
     ("HYDRA-UMC-UPDATER", "hydra_umc_updater"),
     ("URTC-UPDATER", "urtc_updater"),
@@ -71,6 +71,17 @@ def test_the_fourth_number_counts_and_a_missing_one_is_zero():
 def test_nothing_is_said_when_nothing_is_asked_or_the_value_is_not_a_version():
     assert gate.notices_for([("P", None), ("Q", ""), ("R", "later"), ("S", "1.2")], "0.1.0") == []
     assert gate.notices_for([("P", "9.9.9")], "0.1.0", "off") == []
+
+
+def test_a_version_is_ascii_digits_only_and_a_final_line_break_is_not_one():
+    # Arabic-Indic and fullwidth digits are digits for `\\d`, and int() reads them: they must not pass as a version
+    assert gate.version_key("\u0661.\u0662.\u0663") is None
+    assert gate.version_key("\uff11.\uff12.\uff13.\uff14") is None
+    assert gate.version_key("1.2.3\n") is None
+    assert gate.version_key("1.2.3.4\n") is None
+    assert gate.version_key("1.2.3") == (1, 2, 3, 0)
+    assert gate.VERSION_RE.match("1.2.3\n") is None
+    assert gate.notices_for([("P", "\u0669.\u0669.\u0669")], "0.1.0") == []
 
 
 def test_an_unknown_installed_version_is_said_as_unknown_not_as_below():

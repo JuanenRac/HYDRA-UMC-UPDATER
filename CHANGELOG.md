@@ -2,19 +2,22 @@
 
 ## [Unreleased]
 
-### Tests
-
-- **Tests for the gaps of the release choice and of the version reader:** `tests/test_release_channel_edges.py` and `tests/test_version_parse_edges.py` pin the exact limits (a repository name of 100 and of 101 characters, tags that are not versions, flags that are not the boolean true, a chain of two and of three tag objects, a commit that is not forty lower-case hexadecimal characters, failures while reading the list or resolving the tag) and the point where the fourth component of a version starts to count.
-
 ### Fixed
 
+- **The `min_common` reader only accepts ASCII digits:** the shared `common_gate.py` matched versions with `\d`, which also takes Arabic-Indic and fullwidth digits, so a `min_common` written with them was read as a version. It now uses `[0-9]` and ends with `\Z`; the same change is in every copy of the file and the digest in the tests is updated. Test in `tests/test_common_gate.py`.
 - **A final line break no longer passes as part of a version, a tag, a repository name, a commit or a digest:** the exact patterns ended in `$`, which also matches just before a trailing newline, so `v1.0.0` followed by a line break was taken as a release tag and a repository name or commit with one was accepted. They now end in `\Z`. `Version.from_string` also refused nothing that `int()` takes (spaces, a sign, `1_0`, non-ASCII digits, a final line break); it now accepts only plain digits. Covered by `tests/test_strict_version_text.py`.
 
 ### Changed
 
+- The pictures of the README are taken again from the current window with made-up data; the capture tool now writes all three of them.
+- The lock of the shared tools records the current text of `tools/status_lights.py` and `tools/universal_readme_check.py`.
 - The name and e-mail of the author are now in the file headers.
 
 - **The SDK is pinned to its release 0.8.0.1:** every reference to HYDRA-UMC-SDK in this repository (dependency pins, workflow downloads and the lock file where there is one) names the tag v0.8.0.1.
+
+### Tests
+
+- **Tests for the gaps of the release choice and of the version reader:** `tests/test_release_channel_edges.py` and `tests/test_version_parse_edges.py` pin the exact limits (a repository name of 100 and of 101 characters, tags that are not versions, flags that are not the boolean true, a chain of two and of three tag objects, a commit that is not forty lower-case hexadecimal characters, failures while reading the list or resolving the tag) and the point where the fourth component of a version starts to count.
 
 ## [0.6.2] - A real test of the fallback window, a higher coverage floor and sturdier package installs in CI
 

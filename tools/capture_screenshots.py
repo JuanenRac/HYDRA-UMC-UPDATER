@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -80,13 +81,27 @@ def main() -> int:
     bridge._on_remote_result(locals_, remotes, ())
     bridge._activity.clear()
     bridge._append_activity("Sample bench: the list of projects is made up.")
+    # the two other pictures of the README live in images/ (with --out, everything goes to that folder)
+    extra = out if out != HERE / "images" / "screenshots" else HERE / "images"
+
+    def grab(path: Path) -> None:
+        for _ in range(30):
+            app.processEvents()
+            time.sleep(0.03)   # let the animations of the window end
+        image = root.grabWindow()
+        image.save(str(path))
+        print("wrote", path, image.width(), "x", image.height())
+
+    grab(extra / "HYDRA_UMC_UPDATER_INTERFACE_1.png")   # nothing selected yet
     bridge.selectProject("HYDRA-UMC-STUDIO")
-    for _ in range(30):
-        app.processEvents()
-    path = out / "overview.png"
-    image = root.grabWindow()
-    image.save(str(path))
-    print("wrote", path, image.width(), "x", image.height())
+    grab(out / "overview.png")
+    bridge._start_operation(False)                      # the checkpoints of an update, stopped at the build step (nothing is run)
+    for phase, detail in (("preflight", "Sample bench: checks passed."), ("source", "Sample bench: source refreshed."),
+                          ("validation", "Sample bench: manifest validated."), ("signature", "Sample bench: signature verified."),
+                          ("build", "Sample bench: build-test running.")):
+        bridge._on_operation_checkpoint(phase, detail)
+    bridge._set_busy(True, "Updating HYDRA-UMC-STUDIO")
+    grab(extra / "HYDRA_UMC_UPDATER_INTERFACE_2.png")
     return 0
 
 
