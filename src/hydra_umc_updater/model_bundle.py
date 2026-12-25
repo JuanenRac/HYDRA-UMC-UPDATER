@@ -49,8 +49,8 @@ PREVIOUS_SUFFIX = ".prev"
 MAX_MEMBERS = 1000
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
 CHANNELS = ("stable", "canary")
-_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-_SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
+_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)\Z")
+_SHA256 = re.compile(r"^[0-9a-fA-F]{64}\Z")
 
 
 @dataclass(frozen=True)
