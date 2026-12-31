@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The README files in the eight languages state the current number of automated tests, 991.
+
 ## [0.6.4] - Updates keep local work and prove releases by the signed tag
 
 ### Fixed
