@@ -222,6 +222,94 @@ def _extract(package: Path, destination: Path) -> None:
                 target.chmod(0o755)
 
 
+#: The files the package brought, with their digests: what tells a local file or a local edit apart at the next install.
+PACKAGE_FILES_RECORD = ".hydra-package-files.json"
+
+
+def _file_digests(folder: Path) -> dict[str, str]:
+    return {
+        item.relative_to(folder).as_posix(): file_sha256(item)
+        for item in sorted(folder.rglob("*"))
+        if item.is_file() and not item.is_symlink() and item.name != PACKAGE_FILES_RECORD
+    }
+
+
+def _keep_local_files(old: Path, new: Path, shipped: dict[str, str]) -> None:
+    """Carries the local data of the installation `old` into `new`. Refuses, before anything moves, whatever would be lost:
+    an edited tracked file of a git checkout, an edited file of an earlier package, or a local file the package also brings."""
+    from . import install  # install imports the modules this one shares with it
+
+    def refuse(what: str, names: list[str]) -> PackageError:
+        listing = ", ".join(sorted(names)[:5]) + (f" (+{len(names) - 5} more)" if len(names) > 5 else "")
+        return PackageError("install_failed", f"{old} {what}: {listing} - move or commit them first", detail=f"{what}: {listing}")
+
+    if (old / ".git" / "HEAD").is_file():  # an empty or broken .git says nothing: every file is then weighed as below
+        try:
+            dirty = install._tracked_dirty_paths(old)
+        except install.DirtyCheckError as error:
+            raise PackageError("install_failed", str(error), detail=str(error)) from error
+        if dirty:
+            raise refuse("has uncommitted changes", dirty)
+        local: list[Path] = []
+        for name in install._real_untracked_paths(old):
+            item = old / name
+            local.extend(item.rglob("*") if item.is_dir() and not item.is_symlink() else [item])
+    else:
+        try:
+            record = json.loads((old / PACKAGE_FILES_RECORD).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            record = None
+        if not isinstance(record, dict):
+            record = None
+        if record is not None:
+            edited = [name for name, digest in record.items() if name in shipped and (old / name).is_file() and file_sha256(old / name) != digest]
+            if edited:
+                raise refuse("has edited files of the installed package", edited)
+        known = record if record is not None else shipped
+        local = [item for item in old.rglob("*") if item.relative_to(old).as_posix() not in known and item.name != PACKAGE_FILES_RECORD]
+    clashes: list[str] = []
+    carried: list[tuple[Path, Path]] = []
+    for item in local:
+        relative = item.relative_to(old)
+        if any(part in install._NEVER_CARRIED_OVER_DIR_NAMES for part in relative.parts) or (item.is_dir() and not item.is_symlink()):
+            continue
+        name = relative.as_posix()
+        if name in shipped:
+            if file_sha256(item) != shipped[name]:
+                clashes.append(name)
+            continue
+        carried.append((item, new / relative))
+    if clashes:
+        raise refuse("has local files that the package also brings", clashes)
+    for source, destination in carried:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination, follow_symlinks=False)
+
+
+def _put_in_place(staging: Path, final: Path, workspace_root: Path, name: str) -> None:
+    """Swaps `staging` into `final`; the previous folder is kept as a backup, and comes back when the second rename fails."""
+    from . import install
+
+    backup = workspace_root / f"{name}.backup-{uuid4().hex[:8]}"
+    marker = install._pending_marker(workspace_root, name)
+    try:
+        if final.exists():
+            install._write_pending_promotion(marker, name, backup)
+            final.rename(backup)
+        staging.rename(final)
+    except OSError as error:
+        detail = str(error)
+        if backup.exists() and not final.exists():
+            try:
+                backup.rename(final)
+            except OSError:
+                detail = f"{error}; the previous installation is at {backup} and the next update puts it back"
+                raise PackageError("install_failed", f"could not put the package in place: {detail}", detail=detail) from error
+        marker.unlink(missing_ok=True)
+        raise PackageError("install_failed", f"could not put the package in place: {detail}", detail=detail) from error
+    marker.unlink(missing_ok=True)
+
+
 def install_package(package: Path, workspace_root: Path, *, public_key_hex: str | None = None, require_signature: bool | None = None) -> PackageResult:
     """Verify the package, extract it next to its place and put it there; the previous folder is kept as `<project>.backup-<id>`."""
     result = verify_package(package, public_key_hex=public_key_hex, require_signature=require_signature)
@@ -237,12 +325,11 @@ def install_package(package: Path, workspace_root: Path, *, public_key_hex: str 
             raise PackageError("not_newer", f"{result.version} is not newer than the {installed} installed", version=result.version, installed=installed)
         if final.exists() and installed is None and not (final / ".git").exists():
             raise PackageError("install_failed", f"{final} exists and is not an installation this updater can replace", detail=str(final))
-        try:
-            if final.exists():
-                final.rename(workspace_root / f"{result.name}.backup-{uuid4().hex[:8]}")
-            staging.rename(final)
-        except OSError as error:
-            raise PackageError("install_failed", f"could not put the package in place: {error}", detail=str(error)) from error
+        shipped = _file_digests(staging)
+        if final.exists():
+            _keep_local_files(final, staging, shipped)
+        (staging / PACKAGE_FILES_RECORD).write_text(json.dumps(shipped, sort_keys=True), encoding="utf-8")
+        _put_in_place(staging, final, workspace_root, result.name)
     except (OSError, tarfile.TarError) as error:
         raise PackageError("install_failed", f"the package could not be extracted: {error}", detail=str(error)) from error
     finally:

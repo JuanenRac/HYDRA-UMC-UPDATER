@@ -494,6 +494,7 @@ def apply_train(
         previous = snapshot_installed(plan.train, workspace_root, f"before {plan.train.name}")
         if previous is not None:
             _write_atomic(state_dir(workspace_root) / PREVIOUS_FILE, train_to_json(previous))
+            _remember_previous(workspace_root)
     outcome = ApplyOutcome(True)
     first_installed: list[dict[str, str]] = []
     if remember:
@@ -527,7 +528,24 @@ def load_previous(workspace_root: Path) -> Train | None:
     path = state_dir(workspace_root) / PREVIOUS_FILE
     if not path.is_file():
         return None
-    return load_train(path)
+    previous = load_train(path)
+    # The commits of the state saved by this program were installed and accepted here already: going back to them must not ask
+    # for a signature they may never have had (a signed train stood for it). Only the very file this program wrote counts.
+    saved = settings.load_settings().get(_PREVIOUS_DIGESTS)
+    if isinstance(saved, dict) and saved.get(str(workspace_root.resolve())) == hashlib.sha256(path.read_bytes()).hexdigest():
+        previous = replace(previous, signed=True)
+    return previous
+
+
+_PREVIOUS_DIGESTS = "previous_train_sha256"
+
+
+def _remember_previous(workspace_root: Path) -> None:
+    """Notes, in the settings of this user and outside the workspace, the digest of the saved state just written."""
+    saved = settings.load_settings().get(_PREVIOUS_DIGESTS)
+    digests = dict(saved) if isinstance(saved, dict) else {}
+    digests[str(workspace_root.resolve())] = hashlib.sha256((state_dir(workspace_root) / PREVIOUS_FILE).read_bytes()).hexdigest()
+    settings.save_settings(**{_PREVIOUS_DIGESTS: digests})
 
 
 def mark_rolled_back(workspace_root: Path, *, include_first_installed: bool = True) -> None:

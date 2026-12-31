@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **`train rollback` works where only signed trains are trusted:** the state this program saved before the train is accepted without asking those commits for a signature of their own.
+- **Installing a package keeps the local data and edits:** local files are carried into the new folder, an edit that would be lost stops the install before anything moves, and a failed swap puts the previous installation back.
+- **The health check runs without the SDK:** the check of the declared health route, and the optional roll back, no longer depend on the `durable-journal` extra.
+- **A power cut between the two renames of an update is healed without the SDK:** the next run puts the previous installation back.
+- **Stashes, local branches and the local git configuration survive an update.**
+- **Data saved while the new version builds is kept:** the local data is copied again just before the new version takes its place.
+- **A local file is never overwritten by a new version:** when the new version brings a file that exists locally and is not tracked, the update stops and names it.
+- **An update no longer goes back to older code:** a checkout that already holds the release and newer commits is left as it is.
+- **A release is proven by its signed tag:** the signature of the annotated tag of the release is now verified, and it must point at the commit that is installed. The commit of a release merged on the web page of GitHub is signed by GitHub, so a machine that trusted only the maintainer refused every release. `HYDRA_UMC_UPDATER_ACCEPT_SIGNED_COMMIT=1` accepts a signed commit as well (behaviour change).
+
 ### Changed
 
 - The SDK is pinned to its release 0.8.0.2: every reference to HYDRA-UMC-SDK in this repository names the tag v0.8.0.2.

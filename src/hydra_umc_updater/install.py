@@ -22,6 +22,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -30,6 +31,8 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from shutil import copy2, copytree, ignore_patterns, rmtree
@@ -71,6 +74,17 @@ try:
 except ImportError:
     _HAS_DURABLE_JOURNAL = False
 
+    def _check_service_health(url: str) -> tuple[bool, str]:
+        """The health check without the optional SDK: any 2xx answer from the local address is healthy."""
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(url, timeout=5) as response:  # noqa: S310 - a 127.0.0.1 address built by _health_check_url_for
+                return 200 <= response.status < 300, f"HTTP {response.status}"
+        except urllib.error.HTTPError as exc:
+            return False, f"HTTP {exc.code}"
+        except (OSError, http.client.HTTPException) as exc:
+            return False, f"no answer ({type(exc).__name__}: {exc})"
+
 # One journal file per workspace, not per project - a single small JSON
 # file covers however many projects this workspace ever promotes,
 # consistent with PromotionJournal's own "proportionate for a handful of
@@ -91,6 +105,8 @@ _JOURNAL_FILENAME = f"{_PROFILE.file_prefix}_promotion_journal.json"
 # A saved `true` wins over the environment, and a settings file that exists but
 # cannot be read counts as "required" so a damaged file never turns the gate off.
 REQUIRE_SIGNED_ENV = _PROFILE.env_name("REQUIRE_SIGNED")
+#: A release is proven by the signature of its annotated tag. With this set to 1, a signature of the commit itself is accepted as well.
+ACCEPT_SIGNED_COMMIT_ENV = _PROFILE.env_name("ACCEPT_SIGNED_COMMIT")
 
 #: How long one git command may run before it is abandoned, and the same for a
 #: project's own build-test script. A command waiting for credentials or a hung
@@ -316,22 +332,61 @@ def _needs_commit_signature(pin: PinSpec | None) -> bool:
     return signature_required() and not (pin is not None and pin.signed_train)
 
 
-def verify_candidate_signature(staging_path: Path, ref: str = "HEAD") -> tuple[bool, str]:
-    """Asks git whether `ref` (HEAD by default) of the staging clone (the accepted candidate) has a
-    valid signature. Returns (ok, detail); a missing gpg/ssh tool, an unsigned
-    commit and a signature by an unknown key all come back as not ok. When an
-    allowed-signers file is saved in the settings, ssh signatures are checked
-    against it."""
+def verify_candidate_signature(staging_path: Path, ref: str = "HEAD", tag: str | None = None) -> tuple[bool, str]:
+    """Asks git whether the candidate `ref` (HEAD by default) is signed by someone this machine trusts. Returns (ok, detail); a
+    missing gpg/ssh tool, no signature and a signature by an unknown key all come back as not ok. When an allowed-signers file is
+    saved in the settings, ssh signatures are checked against it.
+
+    A published release is proven by the signed annotated tag: the tag must be signed, carry its own name and point at `ref`.
+    The commit of a release is often signed by the hosting service (a merge made on its web page), not by the maintainer, so
+    with `tag` given the commit signature counts only when ACCEPT_SIGNED_COMMIT_ENV asks for it. Without `tag`, a signed tag
+    that points at the commit or a signature of the commit is accepted."""
     cmd = ["git"]
     signers = settings.get_allowed_signers_file()
     if signers:
         cmd += ["-c", f"gpg.ssh.allowedSignersFile={signers}"]
-    cmd += ["verify-commit", ref]
-    result = _run(cmd, cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
+    names = [tag] if tag else []
+    if not tag:
+        listed = _run(["git", "tag", "--points-at", ref], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
+        names = listed.stdout.split() if listed.returncode == 0 else []
+    problems: list[str] = []
+    for name in names:
+        ok, detail = _verify_signed_tag(cmd, staging_path, name, ref)
+        if ok:
+            return True, detail
+        problems.append(detail)
+    if tag and os.environ.get(ACCEPT_SIGNED_COMMIT_ENV, "").strip().lower() not in {"1", "true", "yes", "on"}:
+        return False, "\n".join(problems)
+    result = _run([*cmd, "verify-commit", ref], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
     detail = _command_output(result).strip()
     if result.returncode != 0:
-        return False, detail or f"git verify-commit exited {result.returncode}"
+        return False, "\n".join([*problems, detail or f"git verify-commit exited {result.returncode}"])
     return True, detail
+
+
+def _verify_signed_tag(git: list[str], repo: Path, tag: str, ref: str) -> tuple[bool, str]:
+    full = f"refs/tags/{tag}"
+    body = _run(["git", "cat-file", "tag", full], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
+    if body.returncode != 0:
+        return False, f"{tag} is not an annotated tag of this repository"
+    if f"tag {tag}" not in body.stdout.split("\n\n", 1)[0].splitlines():
+        return False, f"the tag object under {tag} was signed with another name"
+    wanted = _run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
+    target = _run(["git", "rev-parse", "--verify", "--quiet", f"{full}^{{commit}}"], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
+    if wanted.returncode != 0 or target.returncode != 0 or wanted.stdout.strip() != target.stdout.strip():
+        return False, f"the tag {tag} does not point at the commit to be installed"
+    result = _run([*git, "verify-tag", full], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
+    detail = _command_output(result).strip()
+    if result.returncode != 0:
+        return False, detail or f"git verify-tag exited {result.returncode}"
+    return True, detail
+
+
+def _verify_pinned(repo: Path, ref: str, pin: PinSpec | None) -> tuple[bool, str]:
+    """`verify_candidate_signature` for what is about to be installed, with the release tag when the pin names one."""
+    if pin is not None and pin.tag:
+        return verify_candidate_signature(repo, ref, tag=pin.tag)
+    return verify_candidate_signature(repo, ref) if ref != "HEAD" else verify_candidate_signature(repo)
 
 
 def _health_check_url_for(entry: ProjectEntry) -> str | None:
@@ -352,22 +407,45 @@ def _health_check_url_for(entry: ProjectEntry) -> str | None:
     return f"http://127.0.0.1:{entry.service_port}{entry.service_health_path}"
 
 
-def recover_interrupted_promotions(workspace_root: Path) -> list[str]:
-    """Heals any promotion this updater itself started and never finished
-    - a real process crash, `kill -9`, power loss, or a reboot exactly
-    between the 2 renames in clone_or_pull's own promotion step. Called
-    once at the start of install_or_update() (every real entry point -
-    CLI, Tkinter GUI, Qt GUI - funnels through it), so a genuinely
-    interrupted prior run is healed before another update ever proceeds.
+def _pending_marker(workspace_root: Path, name: str) -> Path:
+    return workspace_root / f".{_PROFILE.file_prefix}-promotion-{name}.json"
 
-    Returns the human-readable actions recover() took (empty if nothing
-    was pending, OR if hydra-umc-sdk itself isn't installed - see this
-    module's own header comment for why that is a real, honest no-op
-    rather than an error)."""
-    if not _HAS_DURABLE_JOURNAL:
-        return []
-    journal = PromotionJournal(workspace_root / _JOURNAL_FILENAME)
-    return _recover_promotions(journal)
+
+def _write_pending_promotion(marker: Path, name: str, backup_path: Path) -> None:
+    """Records, on disk before the first rename, where the installation of `name` is about to go."""
+    with open(marker, "w", encoding="utf-8") as stream:
+        json.dump({"project": name, "backup": backup_path.name}, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _restore_pending_promotions(workspace_root: Path) -> list[str]:
+    """Puts back an installation that was moved aside by a promotion that never put the new one in its place."""
+    actions: list[str] = []
+    for marker in sorted(workspace_root.glob(f".{_PROFILE.file_prefix}-promotion-*.json")):
+        try:
+            record = json.loads(marker.read_text(encoding="utf-8"))
+            name, backup = str(record["project"]), str(record["backup"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # unreadable: left in place for the operator
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) or not re.fullmatch(re.escape(name) + r"\.backup-[0-9a-f]{8}", backup):
+            continue
+        path, saved = workspace_root / name, workspace_root / backup
+        if not path.exists() and saved.is_dir():
+            saved.rename(path)
+            actions.append(f"{name}: the installation was put back from {backup}")
+        marker.unlink(missing_ok=True)
+    return actions
+
+
+def recover_interrupted_promotions(workspace_root: Path) -> list[str]:
+    """Heals any promotion this updater started and never finished - a crash, `kill -9`, power loss or a reboot between the
+    two renames of clone_or_pull. Called at the start of install_or_update(). The SDK journal is used when it is installed;
+    the marker this module writes itself works without it. Returns what was done (empty when nothing was pending)."""
+    actions: list[str] = []
+    if _HAS_DURABLE_JOURNAL:
+        actions = list(_recover_promotions(PromotionJournal(workspace_root / _JOURNAL_FILENAME)))
+    return actions + _restore_pending_promotions(workspace_root)
 
 
 # Checked in this order - the first one that exists in the checkout is the
@@ -744,6 +822,44 @@ def _local_only_commits(path: Path) -> list[str]:
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
+def _is_ahead_of(path: Path, commit: str) -> bool:
+    """True when HEAD holds `commit` and at least one commit more: moving to `commit` would go back to older code."""
+    head = _run(["git", "rev-parse", "HEAD"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S)
+    if head.returncode != 0 or head.stdout.strip() == commit:
+        return False
+    return _run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S).returncode == 0
+
+
+def _untracked_clashes(path: Path, revision: str) -> list[str] | None:
+    """Files that `revision` adds where the checkout already has something of its own with other content; None when unknown."""
+    listed: list[dict[str, str]] = []
+    for ref in ("HEAD", revision):
+        result = _run(["git", "ls-tree", "-r", "-z", ref], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S)
+        if result.returncode != 0:
+            return None
+        files = {}
+        for item in result.stdout.split("\0"):
+            meta, _, name = item.partition("\t")
+            if name:
+                files[name] = meta.split()[2]
+        listed.append(files)
+    tracked, incoming = listed
+    clashes: set[str] = set()
+    for name, blob in incoming.items():
+        if name in tracked or any(part in _NEVER_CARRIED_OVER_DIR_NAMES for part in name.split("/")[:-1]):
+            continue
+        parts = name.split("/")
+        for depth in range(1, len(parts)):
+            parent = "/".join(parts[:depth])
+            if parent not in tracked and os.path.isfile(path / parent):
+                clashes.add(parent)
+        if os.path.lexists(path / name):
+            same = _run(["git", "hash-object", "--", name], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S)
+            if same.returncode != 0 or same.stdout.strip() != blob:
+                clashes.add(name)
+    return sorted(clashes)
+
+
 def _is_running_from(path: Path) -> bool:
     """True when this very process was started from inside `path`."""
     try:
@@ -767,6 +883,8 @@ class PinSpec:
     manifest_sha256: str | None = None
     allow_downgrade: bool = False
     signed_train: bool = False
+    #: The release tag this commit was published under, when the pin comes from a release.
+    tag: str | None = None
 
 
 def _check_pin(path: Path, pin: PinSpec, entry: ProjectEntry, upstream: str) -> tuple[ProjectManifest | None, str | None]:
@@ -824,7 +942,7 @@ def resolve_release_pin(entry: ProjectEntry) -> PinSpec:
     if settings.get_install_from_train():
         return resolve_train_pin(entry)
     info = release_channel.resolve_latest(entry.name, settings.get_release_channel())
-    return PinSpec(commit=info.commit, version=info.version if info.plain else None)
+    return PinSpec(commit=info.commit, version=info.version if info.plain else None, tag=info.tag)
 
 
 def clone_or_pull(
@@ -909,7 +1027,7 @@ def clone_or_pull(
             # like an update does, so it goes through the same gate: nothing
             # unsigned is moved into place, let alone built.
             _checkpoint(progress, "signature", "Verifying the signature of the cloned commit before running anything it brings.")
-            signed, signature_detail = verify_candidate_signature(staging_path)
+            signed, signature_detail = _verify_pinned(staging_path, "HEAD", pin)
             if not signed:
                 _rmtree_best_effort(staging_path)
                 return InstallResult(
@@ -960,6 +1078,10 @@ def clone_or_pull(
     # Fetch first and inspect FETCH_HEAD before changing the operator's
     # working tree. This prevents a malformed or older remote manifest from
     # becoming an installed downgrade merely because Git can fast-forward it.
+    if pin is not None and pin.tag:
+        # An update that fetches a branch does not bring every tag; a failure here is reported by the signature check.
+        # Before the branch fetch: the last fetch is what FETCH_HEAD names.
+        _run(["git", "fetch", "--quiet", "origin", f"+refs/tags/{pin.tag}:refs/tags/{pin.tag}"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S)
     _checkpoint(progress, "source", "Fetching the remote candidate without changing the local checkout.")
     result = _run(
         ["git", "fetch", "--quiet", "origin", "HEAD"],
@@ -998,6 +1120,21 @@ def clone_or_pull(
             f"({listing}), so the update cannot be a fast-forward - move those commits to a branch of their own or "
             f"discard them; {path} was not modified",
         )
+    if pin is not None and not pin.allow_downgrade and _is_ahead_of(path, pin.commit):
+        return InstallResult(
+            True,
+            f"{path} is already ahead of v{candidate.version} (commit {pin.commit[:12]}): it holds that commit and newer ones, so nothing was changed",
+        )
+    clashes = _untracked_clashes(path, pin.commit if pin is not None else "FETCH_HEAD")
+    if clashes is None:
+        return InstallResult(False, f"could not compare the files of {path} with the new version; {path} was not modified")
+    if clashes:
+        preview = ", ".join(clashes[:5]) + (f" (+{len(clashes) - 5} more)" if len(clashes) > 5 else "")
+        return InstallResult(
+            False,
+            f"the new version brings file(s) that already exist in {path} and are not tracked there: {preview} - move them "
+            "elsewhere first; an update never overwrites a local file",
+        )
     if _is_running_from(path) and sys.platform == "win32":
         return InstallResult(
             False,
@@ -1009,7 +1146,7 @@ def clone_or_pull(
         if _needs_commit_signature(pin):
             # The same gate as the first install and the staged update: an unsigned commit is not moved onto the installed checkout.
             _checkpoint(progress, "signature", "Verifying the signature of the accepted candidate before it replaces the installed checkout.")
-            signed, signature_detail = verify_candidate_signature(path, pin.commit if pin is not None else "FETCH_HEAD")
+            signed, signature_detail = _verify_pinned(path, pin.commit if pin is not None else "FETCH_HEAD", pin)
             if not signed:
                 return InstallResult(
                     False,
@@ -1051,22 +1188,18 @@ def clone_or_pull(
 
     staging_path = workspace_root / f".{entry.name}.update-{uuid4().hex}"
     _checkpoint(progress, "source", "Cloning the installed checkout into an isolated staging area for verification.")
-    # --no-hardlinks: a plain `git clone --local` hardlinks object files
-    # from `path` on the same volume by default - real, reproducible
-    # testing on Windows found that a build script running INSIDE the
-    # staging clone can leave those hardlinked objects genuinely
-    # undeletable afterward (WinError 5, not a transient lock - retrying
-    # does not help), silently leaving an orphaned `.{name}.update-*`
-    # directory behind in workspace_root forever. A full copy costs a
-    # little more local disk I/O (still no network - this is a same-
-    # filesystem clone either way) in exchange for staging actually being
-    # a fully independent directory that can always be cleaned up.
-    result = _run(
-        ["git", "clone", "--local", "--no-hardlinks", str(path), str(staging_path)],
-        cwd=workspace_root,
-        capture_output=progress is not None,
-        timeout=GIT_TIMEOUT_S,
-    )
+    # The staging checkout gets a full copy of the repository of the installed one, not a clone of it: a clone drops the
+    # stashes, the local branches, the local configuration and the hooks, and the promoted checkout replaces the installed
+    # one. A copy (no hardlinks) also stays a fully independent directory that can always be cleaned up.
+    try:
+        staging_path.mkdir()
+        shutil.copytree(path / ".git", staging_path / ".git", symlinks=True)
+    except (OSError, shutil.Error) as exc:
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, f"could not create a staging clone for verification ({type(exc).__name__}: {exc}); {path} was not modified")
+    # A configured work tree would make git write outside the staging folder.
+    _run(["git", "config", "--local", "--unset-all", "core.worktree"], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
+    result = _run(["git", "reset", "--hard", "--quiet", "HEAD"], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
     if result.returncode != 0:
         _rmtree_best_effort(staging_path)
         return InstallResult(
@@ -1074,31 +1207,8 @@ def clone_or_pull(
             f"could not create a staging clone for verification (exit {result.returncode}); {path} was not modified",
             _command_output(result),
         )
-
-    # `git
-    # clone --local` above points the new clone's own `origin` remote at
-    # the LOCAL SOURCE PATH it was cloned from (`path`, the installation
-    # about to be renamed aside) - never at this project's real GitHub
-    # upstream. Left uncorrected, the checkout this staging clone becomes
-    # once promoted below would have `origin` pointing at itself, so
-    # every FUTURE `git fetch origin` here would fetch nothing new,
-    # silently and permanently stopping this checkout from ever
-    # discovering a real update again. Reset to the real upstream
-    # immediately, before build/promotion, so staging is a faithful
-    # preview of the checkout it is about to become in every respect,
-    # not just source content.
-    real_origin_url = github_repo_url(entry)
-    result = _run(
-        ["git", "remote", "set-url", "origin", real_origin_url],
-        cwd=staging_path, capture_output=progress is not None, timeout=GIT_TIMEOUT_S,
-    )
-    if result.returncode != 0:
-        _rmtree_best_effort(staging_path)
-        return InstallResult(
-            False,
-            f"could not restore the real upstream remote on the staging clone (exit {result.returncode}); {path} was not modified",
-            _command_output(result),
-        )
+    if _run(["git", "remote", "get-url", "origin"], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S).returncode != 0:
+        _run(["git", "remote", "add", "origin", github_repo_url(entry)], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
 
     # carry
     # over the installed checkout's own real local data BEFORE building/
@@ -1128,7 +1238,7 @@ def clone_or_pull(
 
     if _needs_commit_signature(pin):
         _checkpoint(progress, "signature", "Verifying the signature of the candidate commit before running anything it brings.")
-        signed, signature_detail = verify_candidate_signature(staging_path)
+        signed, signature_detail = _verify_pinned(staging_path, "HEAD", pin)
         if not signed:
             _rmtree_best_effort(staging_path)
             return InstallResult(
@@ -1146,6 +1256,13 @@ def clone_or_pull(
             f"candidate build failed - {path} was left completely untouched and remains the operative installation: {build_result.message}",
             build_result.output,
         )
+
+    # The build can take many minutes and the installed program may have saved data meanwhile: copy it again, now.
+    try:
+        _carry_over_local_data(path, staging_path, progress=progress)
+    except CarryOverError as exc:
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, f"{exc}; {path} was not modified", build_result.output)
 
     # The one real promotion step: swap the previous installation aside
     # (kept, never deleted - see this function's own docstring) and move
@@ -1186,6 +1303,12 @@ def clone_or_pull(
     journal = PromotionJournal(workspace_root / _JOURNAL_FILENAME) if _HAS_DURABLE_JOURNAL else None
     promotion_id = journal.begin(entry.name, path, staging_path, backup_path, health_check_url=health_check_url).promotion_id if journal else None
     _checkpoint(progress, "validation", "Promoting the verified candidate; the previous installation is kept as a backup.")
+    marker = _pending_marker(workspace_root, entry.name)
+    try:
+        _write_pending_promotion(marker, entry.name, backup_path)
+    except OSError as exc:
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, f"could not record the promotion ({type(exc).__name__}: {exc}); {path} was not modified", build_result.output)
     try:
         path.rename(backup_path)
     except OSError as exc:
@@ -1193,6 +1316,7 @@ def clone_or_pull(
         # antivirus scan) has a file of the installed checkout open. Nothing
         # has moved, so the installation is exactly as it was.
         _rmtree_best_effort(staging_path)
+        marker.unlink(missing_ok=True)
         if journal:
             journal.complete(promotion_id)  # type: ignore[arg-type]
         return InstallResult(
@@ -1215,6 +1339,7 @@ def clone_or_pull(
                 f"the previous installation should still be recoverable at {backup_path}: {exc}",
                 build_result.output,
             )
+        marker.unlink(missing_ok=True)
         if journal:
             # The in-process self-heal above already fully resolved this -
             # nothing left for a later recover_interrupted_promotions()
@@ -1226,6 +1351,7 @@ def clone_or_pull(
             f"the verified candidate is still available at {staging_path} for manual inspection",
             build_result.output,
         )
+    marker.unlink(missing_ok=True)
     if journal:
         journal.advance(promotion_id, PromotionPhase.PROMOTED)  # type: ignore[arg-type]
     sha_label = candidate_sha[:12]
@@ -1278,12 +1404,13 @@ def clone_or_pull(
     # declares no health endpoint, or the optional durable-journal
     # dependency isn't installed at all (no journal to even record the
     # check against - see this module's own header comment).
-    if journal and health_check_url:
+    if health_check_url:
         healthy, reason = _check_health_with_retries(health_check_url)
         if not healthy and rollback_on_unhealthy_enabled():
             problem = _roll_back_promotion(path, backup_path)
             if problem is None:
-                journal.complete(promotion_id)  # type: ignore[arg-type]
+                if journal:
+                    journal.complete(promotion_id)  # type: ignore[arg-type]
                 return InstallResult(
                     False,
                     f"Promoted {path} to v{candidate.version} (commit {sha_label}), but its own declared health "
@@ -1306,7 +1433,8 @@ def clone_or_pull(
                 f"{backup_path}",
                 build_result.output,
             )
-        journal.complete(promotion_id)  # type: ignore[arg-type]
+        if journal:
+            journal.complete(promotion_id)  # type: ignore[arg-type]
         return InstallResult(
             True,
             f"Updated {path} to v{candidate.version} (commit {sha_label}) after a verified build and a real "
