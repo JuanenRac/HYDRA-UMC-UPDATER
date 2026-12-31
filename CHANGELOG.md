@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.4] - Updates keep local work and prove releases by the signed tag
+
 ### Fixed
 
 - **`train rollback` works where only signed trains are trusted:** the state this program saved before the train is accepted without asking those commits for a signature of their own.
