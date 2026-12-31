@@ -89,3 +89,20 @@ The comparison counts the fourth number (a missing one is 0). There is no value 
 ### Publication
 
 No manifest of the projects carries `min_common` yet. It is published in the manifests and in the shared manifest schema once every updater of the families reads it.
+
+## What proves a release, and what an update keeps
+
+With signed commits required (the default), a published release is proven by its **annotated tag**: the tag has to be signed by a key this machine trusts, carry its own
+name and point at the commit that is installed. Register the key of the maintainer with `git config --global gpg.ssh.allowedSignersFile <file>` or with the
+`allowed_signers_file` setting (one line `<e-mail> ssh-ed25519 AAAA...`), or import the gpg key. The commit of a release merged on a web page is signed by the hosting
+service, so a signature of the commit counts only with `HYDRA_UMC_UPDATER_ACCEPT_SIGNED_COMMIT=1`.
+
+An update never:
+
+- moves a checkout that already holds the release and newer commits back to it;
+- overwrites a local file that the new version also brings (it stops and names the file);
+- drops the stashes, the local branches, the local git configuration or the data written while the new version builds;
+- leaves the project without a folder after a power cut between the two renames: the next run puts the previous one back.
+
+`package install` carries the local files into the new folder and stops before anything moves when an edit would be lost. The health route a project declares is checked
+with or without the SDK.
