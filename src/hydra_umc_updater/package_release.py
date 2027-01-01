@@ -42,15 +42,15 @@ from .release_channel import ReleaseInfo
 RELEASES_PUBLIC_KEY = "1228393cae6cb9fba1d98e300446956de2bc1e9c5b59cc58035a65dbcf4f2331"
 MESSAGE_PREFIX = "hydra-pc-pkg/1"
 REQUIRE_SIGNED_PACKAGES_ENV = "HYDRA_UMC_UPDATER_REQUIRE_SIGNED_PACKAGES"
-NAME_PATTERN = re.compile(r"^([A-Za-z][A-Za-z0-9-]{0,99})-(\d+\.\d+\.\d+(?:\.\d+)?)\.tgz$")
+NAME_PATTERN = re.compile(r"^([A-Za-z][A-Za-z0-9-]{0,99})-(\d+\.\d+\.\d+(?:\.\d+)?)\.tgz\Z")
 MAX_PACKAGE_BYTES = 200 * 1024 * 1024
 MAX_UNPACKED_BYTES = 800 * 1024 * 1024
 MAX_MEMBERS = 50_000
 MAX_SMALL_FILE_BYTES = 4096
 MANIFEST_FILE = "hydra-umc.project.json"
 _SHA256_LINE = re.compile(r"^([0-9a-fA-F]{64})(?:\s|$)")
-_HEX_SIGNATURE = re.compile(r"^[0-9a-fA-F]{128}$")
-_HEX_KEY = re.compile(r"^[0-9a-f]{64}$")
+_HEX_SIGNATURE = re.compile(r"^[0-9a-fA-F]{128}\Z")
+_HEX_KEY = re.compile(r"^[0-9a-f]{64}\Z")
 
 Downloader = Callable[[str, Path, int], None]
 

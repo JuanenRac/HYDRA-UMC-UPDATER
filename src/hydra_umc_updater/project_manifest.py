@@ -22,7 +22,7 @@ from typing import Any
 MANIFEST_FILE = "hydra-umc.project.json"
 SCHEMA_VERSION = "1.0"
 ECOSYSTEM_ID = "HYDRA-UMC"
-VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:\.\d+)?$")
+VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:\.\d+)?\Z")
 VALID_ROLES = frozenset({"api", "ui", "cli", "firmware", "library", "service", "tool", "docs", "node"})
 VALID_MATURITY = frozenset({"scaffolding", "functional", "established", "production"})
 VALID_DEPLOYMENT_TARGETS = frozenset({"cm5", "user-pc", "mobile", "wearable", "dev-server", "mcu"})
@@ -85,7 +85,7 @@ def _require_string(data: dict[str, Any], field: str) -> str:
     return value
 
 
-DEPENDENCY_NAME_RE = re.compile(r"^(HYDRA-UMC|URTC)(-[A-Z0-9-]+)?$")
+DEPENDENCY_NAME_RE = re.compile(r"^(HYDRA-UMC|URTC)(-[A-Z0-9-]+)?\Z")
 
 
 def _parse_depends_on(raw: Any, own_name: Any) -> tuple[str, ...]:

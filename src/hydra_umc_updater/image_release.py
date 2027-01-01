@@ -37,12 +37,12 @@ FORMAT = "hydra-image-release/1"
 DOMAIN = b"hydra-umc-os-rebuilder-release/1\n"
 MAX_MANIFEST_BYTES = 1024 * 1024
 MAX_KEYS_FILE_BYTES = 256 * 1024
-_HEX_KEY = re.compile(r"^[0-9a-fA-F]{64}$")
-_HEX_SIGNATURE = re.compile(r"^[0-9a-fA-F]{128}$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_COMMIT = re.compile(r"^[0-9a-f]{40}$")
-_VERSION = re.compile(r"^[0-9]+(\.[0-9]+)*$")
-_TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
+_HEX_KEY = re.compile(r"^[0-9a-fA-F]{64}\Z")
+_HEX_SIGNATURE = re.compile(r"^[0-9a-fA-F]{128}\Z")
+_SHA256 = re.compile(r"^[0-9a-f]{64}\Z")
+_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
+_VERSION = re.compile(r"^[0-9]+(\.[0-9]+)*\Z")
+_TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}\Z")
 
 
 class ImageReleaseError(ValueError):

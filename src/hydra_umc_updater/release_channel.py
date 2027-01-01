@@ -31,9 +31,9 @@ from . import github_client
 from .registry import GITHUB_OWNER
 
 #: `v0.8.1.0`, `0.8.1`, and (only on the "pruebas" channel) `v0.8.1.0-rc1`.
-_TAG = re.compile(r"^v?(\d+\.\d+\.\d+(?:\.\d+)?)(-[0-9A-Za-z.]+)?$")
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
-_SHA1 = re.compile(r"^[0-9a-f]{40}$")
+_TAG = re.compile(r"^v?(\d+\.\d+\.\d+(?:\.\d+)?)(-[0-9A-Za-z.]+)?\Z")
+_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\Z")
+_SHA1 = re.compile(r"^[0-9a-f]{40}\Z")
 RELEASES_PER_PAGE = 30
 CHANNELS = ("stable", "pruebas")
 
