@@ -289,12 +289,20 @@ def _python_for_venv() -> str | None:
     return None
 
 
+def _declares_a_project(pyproject: Path) -> bool:
+    try:
+        return re.search(r"^\[project\]\s*$", pyproject.read_text(encoding="utf-8"), re.MULTILINE) is not None
+    except (OSError, ValueError):
+        return False
+
+
 def recreate_venv(checkout: Path, previous: Path, *, progress: ProgressCallback | None = None) -> InstallResult:
     """Gives a promoted checkout a fresh `.venv` when the installation it replaces had one.
 
     A virtual environment holds absolute paths and the packages of the old sources, so it is never
     carried over. The old one stays in the backup next to the previous checkout. A project that
-    had no `.venv` is left alone. Packages come from `requirements.txt` when the project has one.
+    had no `.venv` is left alone. Packages come from `requirements.txt` when the project has one, and
+    the project itself is installed (editable) when its `pyproject.toml` declares one.
     """
     if not (previous / ".venv").is_dir():
         return InstallResult(True, "no .venv in the previous installation; nothing to recreate", "")
@@ -309,10 +317,12 @@ def recreate_venv(checkout: Path, previous: Path, *, progress: ProgressCallback 
     output = _command_output(created)
     if created.returncode != 0:
         return InstallResult(False, f"could not create the .venv (exit {created.returncode})", output)
-    requirements = checkout / "requirements.txt"
-    if requirements.is_file():
+    wanted: list[str] = ["-r", "requirements.txt"] if (checkout / "requirements.txt").is_file() else []
+    if _declares_a_project(checkout / "pyproject.toml"):
+        wanted += ["-e", "."]  # editable: the program runs the sources of the checkout
+    if wanted:
         interpreter = venv / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
-        installed = _run([str(interpreter), "-m", "pip", "install", "-r", "requirements.txt"], checkout, capture_output=True, timeout=1800)
+        installed = _run([str(interpreter), "-m", "pip", "install", *wanted], checkout, capture_output=True, timeout=1800)
         output += _command_output(installed)
         if installed.returncode != 0:
             return InstallResult(False, f"the .venv was created but its packages could not be installed (exit {installed.returncode})", output)
