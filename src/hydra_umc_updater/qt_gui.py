@@ -485,8 +485,13 @@ class UpdaterBridge(QObject):
             depends_on={item.entry.name: item.entry.depends_on for item in targets},
         )
 
-    @Slot(str, bool)
-    def performBatch(self, action: str, skip_build: bool) -> None:
+    @Slot(str, result="QVariantList")
+    def batchNames(self, action: str) -> list[str]:
+        """The names a batch of this action would run now; the dialog keeps them and hands them back to `performBatch`."""
+        return [item.entry.name for item in (self._batch_targets(action) or [])]
+
+    @Slot(str, bool, "QVariantList")
+    def performBatch(self, action: str, skip_build: bool, confirmed: list | None = None) -> None:
         """Run one operator-confirmed, sequential batch of safe actions.
 
         This is intentionally not background auto-maintenance. The user has
@@ -502,6 +507,9 @@ class UpdaterBridge(QObject):
         targets = self._batch_targets(action)
         if targets is None:
             return
+        if confirmed is not None:
+            # only what the dialog showed: a check that finished while it was open adds nothing
+            targets = [item for item in targets if item.entry.name in set(confirmed)]
         if not targets:
             self._append_activity(self.text("msg_batch_nothing_to_do"))
             return
@@ -536,7 +544,7 @@ class UpdaterBridge(QObject):
 
         threading.Thread(target=worker, daemon=True, name="hydra-umc-updater-batch").start()
 
-    @Slot(result=str)
+    @Property(str, notify=selectionChanged)
     def selectedNotes(self) -> str:
         selected = next((item for item in self._locals if item.entry.name == self._selected), None)
         if selected is None:

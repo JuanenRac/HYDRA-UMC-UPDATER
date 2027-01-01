@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- The batch confirmation runs exactly the list it showed, and the notes panel follows the selected project.
+- No console window flashes for the git calls, a `Retry-After` of more than a minute is not slept on, and the manifest validator accepts the three-number version of a `package.json`.
 - Local files under `dist/` are carried to the updated checkout, and a Windows junction is remade instead of copying its data.
 - The time limit of a build now reaches the processes it started.
 - A first installation cut before its build ended is set aside instead of being listed as up to date.

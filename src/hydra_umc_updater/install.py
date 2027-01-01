@@ -1017,7 +1017,7 @@ def _check_pin(path: Path, pin: PinSpec, entry: ProjectEntry, upstream: str) -> 
         return None, f"the train lists {entry.name} v{pin.version} but commit {pin.commit[:12]} is v{manifest.version}"
     if pin.manifest_sha256 is not None:
         shown = subprocess.run(
-            ["git", "show", f"{pin.commit}:{_PROFILE.manifest_file}"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S, check=False
+            ["git", "show", f"{pin.commit}:{_PROFILE.manifest_file}"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
         )
         if shown.returncode != 0 or hashlib.sha256(shown.stdout).hexdigest() != pin.manifest_sha256:
             return None, f"the manifest digest at commit {pin.commit[:12]} does not match the one in the train"
