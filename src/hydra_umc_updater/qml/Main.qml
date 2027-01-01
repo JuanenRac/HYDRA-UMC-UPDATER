@@ -248,6 +248,13 @@ ApplicationWindow {
         padding: 22
         property string action: "update"
         property bool batch: false
+        property string preview: ""
+        property var names: []
+        // filled at each opening: what is confirmed is what runs
+        onAboutToShow: {
+            preview = batch ? backend.batchPreview(action) : ""
+            names = batch ? backend.batchNames(action) : []
+        }
         background: Rectangle { color: window.panel; radius: 16; border.color: window.border; border.width: 1 }
         contentItem: ColumnLayout {
             spacing: 14
@@ -271,7 +278,7 @@ ApplicationWindow {
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 LabelText {
                     width: batchView.availableWidth
-                    text: confirmDialog.batch ? backend.batchPreview(confirmDialog.action) : ""
+                    text: confirmDialog.preview
                     color: window.textPrimary
                     font.pixelSize: 11
                     wrapMode: Text.WrapAnywhere
@@ -284,7 +291,7 @@ ApplicationWindow {
                 GameButton {
                     text: confirmDialog.action === "install" ? ui("install_button") : ui("update_button")
                     onClicked: {
-                        if (confirmDialog.batch) backend.performBatch(confirmDialog.action, skipBuild.checked)
+                        if (confirmDialog.batch) backend.performBatch(confirmDialog.action, skipBuild.checked, confirmDialog.names)
                         else backend.performSelected(confirmDialog.action, skipBuild.checked)
                         confirmDialog.close()
                     }
@@ -540,7 +547,7 @@ ApplicationWindow {
                         }
                     }
                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 72; radius: 9; color: window.panelAlt
-                        LabelText { anchors.fill: parent; anchors.margins: 11; text: backend.selectedNotes(); color: window.textMuted; font.pixelSize: 10; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+                        LabelText { anchors.fill: parent; anchors.margins: 11; text: backend.selectedNotes; color: window.textMuted; font.pixelSize: 10; wrapMode: Text.WordWrap; elide: Text.ElideRight }
                     }
                 }
             }

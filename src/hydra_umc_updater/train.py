@@ -787,7 +787,7 @@ MAKE_TIMEOUT_S = 120
 def _manifest_digest(path: Path, commit: str) -> str:
     """sha256 of `hydra-umc.project.json` as it is at `commit` (the bytes git stores, the same ones `plan` compares)."""
     shown = subprocess.run(
-        ["git", "show", f"{commit}:{_PROFILE.manifest_file}"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S, check=False
+        ["git", "show", f"{commit}:{_PROFILE.manifest_file}"], cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
     )
     if shown.returncode != 0:
         raise TrainError(f"{path.name}: the manifest could not be read at commit {commit[:12]}")
@@ -858,7 +858,7 @@ def make_train(
         try:
             done = subprocess.run(
                 [sys.executable, "-I", "-X", "utf8", str(generator), "--print", "--workspace", str(workspace_root)],
-                capture_output=True, encoding="utf-8", errors="replace", timeout=MAKE_TIMEOUT_S, check=False,
+                capture_output=True, encoding="utf-8", errors="replace", timeout=MAKE_TIMEOUT_S, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise TrainError(f"the release generator could not run: {exc}") from exc

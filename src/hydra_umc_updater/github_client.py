@@ -102,6 +102,7 @@ GITHUB_RAW_BASE = "https://raw.githubusercontent.com"
 # own lifetime, only spend more of the rate limit.
 RETRY_MAX_ATTEMPTS = 3
 RETRY_BACKOFF_BASE_S = 0.5
+RETRY_AFTER_CAP_S = 60.0
 
 
 def _retry_after_seconds(exc: urllib.error.HTTPError) -> float | None:
@@ -121,6 +122,8 @@ def _retry_after_seconds(exc: urllib.error.HTTPError) -> float | None:
         seconds = float(raw)
     except ValueError:
         return None
+    if seconds > RETRY_AFTER_CAP_S:
+        return None  # not worth holding the window for; the error is reported instead
     return seconds if seconds >= 0 else None
 
 

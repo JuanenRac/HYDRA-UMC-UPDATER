@@ -36,7 +36,7 @@ def installed_state(project_path: Path) -> dict[str, str | None]:
     try:
         completed = subprocess.run(
             ["git", "-C", str(project_path), "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=15, check=False,
+            capture_output=True, text=True, timeout=15, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if completed.returncode == 0:
             commit = completed.stdout.strip() or None

@@ -30,6 +30,13 @@ from hydra_umc_updater.project_manifest import (  # noqa: E402
 from hydra_umc_updater.version_parse import parse_version  # noqa: E402
 
 
+def _same_version(native: str, declared: str, native_file: str) -> bool:
+    """npm holds three numbers only: for a package.json the fourth one of the manifest is not compared."""
+    if native_file.endswith("package.json"):
+        return native.split(".")[:3] == declared.split(".")[:3]
+    return native == declared
+
+
 def main() -> int:
     manifests: dict[str, ProjectManifest] = {}
     errors: list[str] = []
@@ -54,7 +61,7 @@ def main() -> int:
         native_version = parse_version(native_text, manifest.native_version_pattern)
         if native_version is None:
             errors.append(f"{project_name}: native version not found in {manifest.native_version_file}")
-        elif str(native_version) != manifest.version:
+        elif not _same_version(str(native_version), manifest.version, manifest.native_version_file):
             errors.append(
                 f"{project_name}: manifest {manifest.version} != native {native_version} ({manifest.native_version_file})"
             )
