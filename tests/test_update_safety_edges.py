@@ -67,6 +67,22 @@ def test_the_time_limit_of_a_build_reaches_its_grandchildren(tmp_path: Path) -> 
     assert not proof.exists()
 
 
+def test_the_new_venv_gets_the_project_of_its_pyproject(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    old, new = tmp_path / "old", tmp_path / "new"
+    (old / ".venv").mkdir(parents=True)
+    new.mkdir()
+    (new / "pyproject.toml").write_text('[project]\nname = "x"\n', encoding="utf-8")
+    commands: list[list[str]] = []
+
+    def fake(cmd, cwd, **kwargs):
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(install, "_run", fake)
+    assert install.recreate_venv(new, old).ok
+    assert commands[-1][1:] == ["-m", "pip", "install", "-e", "."]
+
+
 def test_a_build_does_not_receive_the_access_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", "not-a-real-token")
     monkeypatch.setenv("GH_TOKEN", "not-a-real-token")
