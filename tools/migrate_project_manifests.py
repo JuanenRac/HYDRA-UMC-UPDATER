@@ -33,7 +33,7 @@ def main() -> int:
     errors: list[str] = []
     for path in manifests:
         try:
-            parse_manifest(path.read_text(encoding="utf-8"), expected_name=path.parent.name)
+            parse_manifest(path.read_text(encoding="utf-8"), expected_name=path.parent.name, strict=True)
         except (OSError, ManifestValidationError) as exc:
             errors.append(f"{path.parent.name}: {exc}")
 

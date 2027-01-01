@@ -67,6 +67,8 @@ def resolve_initial_lang() -> str:
         detected = None
 
     if detected:
+        if len(detected.split("_")[0]) > 3:  # the long Windows name, "Spanish_Spain"
+            detected = locale.normalize(detected.split("_")[0].lower())
         short = detected[:2].lower()
         if short in _LANG_CODES:
             return short

@@ -220,9 +220,36 @@ def apply_plan(
         return ApplyOutcome(False, ("nothing was deployed: the plan is applied only with an explicit confirmation",))
     if not install.os_deploy_enabled():
         return ApplyOutcome(False, ("nothing was deployed: the deployment on the device is switched off (os_deploy or HYDRA_UMC_UPDATER_OS_DEPLOY=1)",))
+    lock = install.WorkspaceLock(workspace_root)
+    try:
+        lock.acquire()
+    except (install.WorkspaceBusyError, OSError) as exc:
+        return ApplyOutcome(False, (f"nothing was deployed: {exc}",))
+    try:
+        return _apply_locked(plan, workspace_root, deploy=deploy, verify_signature=verify_signature)
+    finally:
+        lock.release()
+
+
+def _apply_locked(
+    plan: DeployPlan,
+    workspace_root: Path,
+    *,
+    deploy: Callable[[str], install.OsDeployOutcome],
+    verify_signature: Callable[[Path], tuple[bool, str]],
+) -> ApplyOutcome:
     messages: list[str] = []
     for row in plan.steps:
         checkout = workspace_root / row.project
+        if (checkout / ".git").exists():
+            try:
+                dirty = install._tracked_dirty_paths(checkout)  # noqa: SLF001
+            except install.DirtyCheckError as exc:
+                dirty = [str(exc)]
+            if dirty:
+                text = f"{row.project}: the checkout has changes that nobody signed ({', '.join(dirty[:3])}); nothing else was deployed"
+                record_attempt(workspace_root, project=row.project, before={"version": row.device_version}, after={"version": row.device_version}, ok=False, message=text)
+                return ApplyOutcome(False, (*messages, text))
         if install.signature_required():
             signed, detail = verify_signature(checkout)
             if not signed:

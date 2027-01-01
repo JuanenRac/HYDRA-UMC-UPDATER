@@ -125,6 +125,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(f"Workspace root: {workspace_root}")
     local_discovery = discover_workspace(workspace_root)
     local_by_name = {status.entry.name: status for status in local_discovery.projects}
+    for error in local_discovery.errors:
+        print(f"WARNING: {error}", file=sys.stderr)
 
     remotes: dict[str, RemoteStatus] = {}
     if not args.offline:

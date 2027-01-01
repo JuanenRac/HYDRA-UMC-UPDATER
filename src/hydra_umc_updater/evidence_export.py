@@ -76,7 +76,7 @@ def _digest(body: dict[str, Any]) -> str:
 
 def _read_lines(path: Path) -> list[str]:
     try:
-        return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return [line for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]  # a U+2028 inside a message does not end a line
     except OSError:
         return []
 

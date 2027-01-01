@@ -10,9 +10,9 @@ platform.
   own header comment for why a tool responsible for keeping every OTHER
   discovered project's dependencies sane stays dependency-free itself.
 - **Networking**: `urllib` (raw GitHub content fetches), never the
-  GitHub Releases/tags API - see `github_client.py`'s own header comment
-  for why that API would be wrong for this ecosystem's actual versioning
-  convention.
+  GitHub Releases/tags API for the version it shows - see `github_client.py`'s
+  own header comment. Installing is different: it takes a published release
+  (`install.py`).
 
 ## Guidelines
 

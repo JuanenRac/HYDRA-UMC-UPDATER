@@ -19,7 +19,7 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Language-Python%203.10%2B-blue.svg" alt="Language">
   <img src="https://img.shields.io/badge/Core-stdlib%20only-brightgreen.svg" alt="Core">
   <img src="https://img.shields.io/badge/Desktop-PySide6%20%7C%20Qt%20Quick-367BF5.svg" alt="Desktop">
-  <img src="https://img.shields.io/badge/Tests-991%20passing-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-1117%20passing-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.6.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-established-2EA44F.svg" alt="Maturity">
 </p>
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.6.4` |
 | 成熟度 | 成熟 |
-| 测试 | 991 (`python -m pytest -q tests`) |
+| 测试 | 1117 (`python -m pytest -q tests`) |
 | 技术栈 | Python 3.10+ / PySide6 / Qt Quick (QML) / Tkinter (legacy fallback) / Git / GitHub raw content |
 | 目标 | 使用者的电脑 |
 | 真实硬件 | 不适用：这里的内容不在硬件上运行 |
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 | 领域 | 状态 | 在这里的含义 |
 |---|---|---|
 | 软件 | 🟢 | 就其用途而言已完整且稳定；本 README 中的诚实性检查列出了已知限制 |
-| 测试 | 🟢 | 991 项自动测试，每次变更都会运行 |
+| 测试 | 🟢 | 1117 项自动测试，每次变更都会运行 |
 | 真实硬件 | ⚪ | 不适用：这里的内容不在硬件上运行 |
 | 安全性 | 🟡 | 访问控制、输入限制或签名已实现并在计算机上测试；项目之外无人审查过 |
 | 部署 | 🟠 | 已作为发布版本公开；在干净机器上安装有文档，但没有记录 |
@@ -141,6 +141,7 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 - **带窗口的 GUI 是真实的,支持 8 种语言的多语言(`i18n.py`)—— `--cli` 则刻意不支持。** 每个真实的控件都会根据保存的偏好或操作系统自身的区域设置,从语言 `Combobox`(en/es/fr/it/de/zh/ja/pt,与公开仪表盘和每份 README 提供的相同 8 种语言)实时重新标注。项目/家族名称以及每个项目自身真实的 `notes`/`tech` 文本保持未翻译——`registry.py` 是它们唯一的真相来源,而 8 份并行的真实工程文档副本会破坏这一点。`--cli` 的输出刻意只保留英文:它是为脚本化/管道化设计的,在这种场景下,稳定、可 grep 的文本比本地化更重要。
 - **`deploy` 是一种分类，而非一种限制。** 把每一个发现的项目都当作"属于 CM5 的东西"是错误的——固件仓库是从 PC 编译并刷写的（CM5 只需要通过 CAN-OTA 得到最终的二进制文件，从不需要本仓库自身的源代码），而若干工具（URTC-FLASHER、HYDRA-UMC-SUITE、HYDRA-UMC-TOOL-CLI……）本应运行在操作员自己的工作站上，而非单元本机内部。`registry.py` 的 `deploy` 字段（"cm5" / "user-pc" / "mobile" / "wearable" / "dev-server"）记录了这一点，GUI 的筛选器将其作为一个合理的起点使用——而非硬性限制，因为这个同一工具也可以运行在开发者自己的 PC 上，此时每一个发现的项目都可以被检查。
 - **本工具中不包含针对特定技术栈的构建逻辑。** 本生态系统横跨 7 种工具链（Python、Rust、Go、Node/TS、Android/Kotlin、Flutter、ARM 固件）。在*这里*重新实现 `npm install && npm run build` / `cargo build --release` / `./gradlew assembleDebug` 等，会产生第二个自称知道如何构建每个项目的地方，注定会与该项目自身真实（且已经正确）的检查产生偏差。`install.py` 转而只运行项目自己的不改版本的 `build-test.sh`（Windows 上为 `build-test.bat`），它只做验证而不递增任何版本；没有它的项目会被拒绝，并提示 "No non-versioning build-test.sh/.bat found"。
+- **实际安装**的是已发布的 release（或版本列车中的提交），而不是作为版本号显示的分支最新提交。本地修改和本地提交会先被拒绝，之后通过 `git reset --hard` 应用该 release。
 - **使用 GitHub 原始内容，而非 Releases API。** 见上方第 2 节——本生态系统的版本控制惯例从不创建标签/发布，因此在这里使用 Releases API 不仅不够方便，而且是彻底错误的做法。
 - **临时性网络故障会获得真正的重试；确定性的回应则永远不会。** 每一次真实的 GitHub 请求（`github_client.py` 的 `_urlopen_with_retries`）最多重试 3 次并带有退避延迟，但仅限于连接从未获得任何响应的情况（DNS/超时/重置）。GitHub 实际返回的真实 HTTP 状态——404、500、不带 `Retry-After` 的 403——永远不会被重试：GitHub 已经给出了答复，再次请求只会消耗更多的速率限制额度而得到相同的结果。
 - **格式错误的远程目录会响亮地失败；单个格式错误的项目不会。** 如果 GitHub 的仓库列表本身无法访问或无法解析，`discover_remote_projects()` 会抛出异常——`gui.py` 和 `main.py` 都已经捕获了这一点，并回退到本地发现的项目列表，而不是显示一次损坏或空白的扫描。相反，单个仓库格式错误的清单会被隔离到该次扫描自己的 `errors` 列表中，绝不会中止对其余项目的发现——一个真实的、基于夹具服务器的测试（`tests/test_github_client.py`）证明了这两条路径。
@@ -185,7 +186,13 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 |---|---|---|
 | `GITHUB_TOKEN` | 无 | 可选的只读令牌；没有它时 GitHub 每小时允许 60 次请求 |
 | `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | 克隆的提交必须带有有效签名；`0`、`false`、`no` 或 `off` 关闭该检查 |
-| `HYDRA_UMC_UPDATER_RECREATE_VENV` | 开启 | `0` 表示升级后保留旧虚拟环境，而不是新建一个 |
+| `HYDRA_UMC_UPDATER_RECREATE_VENV` | 开启 | `0` 表示升级后不创建虚拟环境：新检出没有虚拟环境，旧环境保留在 `.backup` 中 |
+| `HYDRA_UMC_UPDATER_TRAINS` | 关 | `1` 启用版本列车 |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_TRAINS` | 开 | `0` 接受未签名的版本列车 |
+| `HYDRA_UMC_UPDATER_TRAIN_PUBKEY` | - | 用于验证已签名版本列车的公钥 |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_PACKAGES` | 开 | 软件包需要有效签名；只有已保存的设置可以关闭 |
+| `HYDRA_UMC_UPDATER_MODEL_BUNDLES` | 关 | `1` 允许安装已签名的模型包 |
+| `HYDRA_UMC_WORKSPACE` | 上级目录 | 未指定 `--workspace` 时使用的工作目录 |
 | `--workspace` | 本文件夹的上级文件夹 | 每个项目一个子文件夹的父文件夹 |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | 升级后健康检查的尝试次数（最多 10 次），每次之间等待时间递增（`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`，2 秒，每次翻倍，最多 30 秒），给服务留出启动时间 |
 | `HYDRA_UMC_UPDATER_ROLLBACK_ON_UNHEALTHY` | 关闭 | `1` 表示健康检查仍然失败时恢复之前的安装并将更新报告为失败，同时在旁边保留已升级的检出 |
@@ -207,7 +214,7 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 
 ## 🧪 测试
 
-运行 `python -m pytest -q tests` 会执行 991 个自动测试。 不需要硬件，也不需要这台机器以外的任何东西。
+运行 `python -m pytest -q tests` 会执行 1117 个自动测试。 不需要硬件，也不需要这台机器以外的任何东西。
 
 CI 运行 `HYDRA_UMC_CI=1 python tools/ci_validate.py`，检查清单、文档、八个 README 和图片。
 

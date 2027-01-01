@@ -13,7 +13,9 @@ machine-specific paths and credentials never belong in it.
 
 from __future__ import annotations
 
+import difflib
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -103,7 +105,7 @@ def _parse_depends_on(raw: Any, own_name: Any) -> tuple[str, ...]:
     return tuple(raw)
 
 
-def parse_manifest(text: str, *, expected_name: str | None = None, ecosystem_id: str = ECOSYSTEM_ID) -> ProjectManifest:
+def parse_manifest(text: str, *, expected_name: str | None = None, ecosystem_id: str = ECOSYSTEM_ID, strict: bool = False) -> ProjectManifest:
     """Parse and validate a v1 manifest without a third-party JSON Schema lib.
 
     `ecosystem_id` is the ecosystem the manifest must name; it defaults to HYDRA-UMC, and a tool that reads the
@@ -137,8 +139,13 @@ def parse_manifest(text: str, *, expected_name: str | None = None, ecosystem_id:
     missing = sorted(expected_fields - set(data))
     if missing:
         raise ManifestValidationError("missing field(s): " + ", ".join(missing))
-    if unknown:
+    # A field this version does not know is ignored when it reads (a family adds fields; refusing the whole manifest hid the project).
+    # A near miss of a known field is a typing error and is refused, and `strict` (the validator of the CI) refuses all of them.
+    near = [name for name in unknown if difflib.get_close_matches(name, sorted(expected_fields | optional_fields), n=1, cutoff=0.85)]
+    if unknown and (strict or near):
         raise ManifestValidationError("unknown field(s): " + ", ".join(unknown))
+    if unknown:
+        logging.getLogger(__name__).warning("manifest of %s: ignored unknown field(s): %s", data.get("name"), ", ".join(unknown))
 
     if "evidence" in data and (not isinstance(data["evidence"], str) or not data["evidence"].strip()):
         raise ManifestValidationError("evidence must be a non-empty string")

@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -445,7 +446,28 @@ def recover_interrupted_promotions(workspace_root: Path) -> list[str]:
     actions: list[str] = []
     if _HAS_DURABLE_JOURNAL:
         actions = list(_recover_promotions(PromotionJournal(workspace_root / _JOURNAL_FILENAME)))
-    return actions + _restore_pending_promotions(workspace_root)
+    return actions + _restore_pending_promotions(workspace_root) + _set_aside_cut_installs(workspace_root)
+
+
+def _first_install_marker(workspace_root: Path, name: str) -> Path:
+    return workspace_root / f".{_PROFILE.file_prefix}-first-install-{name}"
+
+
+def _set_aside_cut_installs(workspace_root: Path) -> list[str]:
+    """Renames (never deletes) a checkout whose first build was cut: left in place, it would be listed as installed and up to date."""
+    actions: list[str] = []
+    prefix = f".{_PROFILE.file_prefix}-first-install-"
+    for marker in sorted(workspace_root.glob(prefix + "*")):
+        name = marker.name[len(prefix):]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+            continue
+        path = workspace_root / name
+        if path.is_dir():
+            aside = workspace_root / f".{name}.incomplete-{uuid4().hex[:8]}"
+            path.rename(aside)
+            actions.append(f"{name}: its first installation was cut before the build ended; it was set aside as {aside.name}")
+        marker.unlink(missing_ok=True)
+    return actions
 
 
 # Checked in this order - the first one that exists in the checkout is the
@@ -492,7 +514,11 @@ def _run(
     missing executable comes back as exit 127 and a command that outlives
     `timeout` as exit 124, each with an explanation in stderr, so every caller
     reports it as an ordinary failed step instead of dying with a traceback."""
-    kwargs: dict[str, object] = {"cwd": str(cwd), "check": False, "env": _child_env()}
+    env = _child_env()
+    if cmd[0] != "git":  # a build or an installer of a repository has no use for the access token of whoever runs this
+        env.pop("GITHUB_TOKEN", None)
+        env.pop("GH_TOKEN", None)
+    kwargs: dict[str, object] = {"cwd": str(cwd), "check": False, "env": env}
     if timeout is not None:
         kwargs["timeout"] = timeout
     if capture_output:
@@ -515,6 +541,8 @@ def _run(
         # not leave a hidden child waiting forever for a keypress.
         kwargs["input"] = "\n"
     try:
+        if timeout is not None and cmd[0] != "git":
+            return _run_tree(cmd, kwargs)
         return subprocess.run(cmd, **kwargs)  # type: ignore[arg-type,call-overload]
     except subprocess.TimeoutExpired as exc:
         return subprocess.CompletedProcess(
@@ -522,6 +550,45 @@ def _run(
         )
     except OSError as exc:
         return subprocess.CompletedProcess(cmd, 127, "", f"could not run {cmd[0]}: {exc}")
+
+
+def _kill_tree(process: subprocess.Popen) -> None:
+    """Ends the child and everything it started: a build tool leaves grandchildren that would go on writing."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False, creationflags=subprocess.CREATE_NO_WINDOW)  # type: ignore[attr-defined]
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    process.kill()
+
+
+def _run_tree(cmd: list[str], kwargs: dict) -> subprocess.CompletedProcess[str]:
+    """`subprocess.run` with a time limit that reaches the grandchildren (it only kills the direct child and then waits for their pipes)."""
+    options = dict(kwargs)
+    timeout = options.pop("timeout")
+    options.pop("check", None)
+    data = options.pop("input", None)
+    if options.pop("capture_output", False):
+        options["stdout"] = options["stderr"] = subprocess.PIPE
+    if data is not None:
+        options["stdin"] = subprocess.PIPE
+    if os.name != "nt":
+        options["start_new_session"] = True
+    process = subprocess.Popen(cmd, **options)  # type: ignore[call-overload]
+    try:
+        out, err = process.communicate(data, timeout=timeout)
+    except BaseException as exc:
+        _kill_tree(process)
+        try:
+            out, err = process.communicate(timeout=10)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            out, err = None, None
+        if isinstance(exc, subprocess.TimeoutExpired):
+            raise subprocess.TimeoutExpired(cmd, timeout, out, err) from None
+        raise
+    return subprocess.CompletedProcess(cmd, process.returncode, out, err)
 
 
 def _make_writable_and_retry(function: Callable[[str], object], target: str, *_ignored: object) -> None:
@@ -629,7 +696,7 @@ def _checkpoint(progress: ProgressCallback | None, phase: str, message: str) -> 
 # convention this ecosystem's own generic tools/build_test.py already
 # excludes when walking a checkout.
 _NEVER_CARRIED_OVER_DIR_NAMES = {
-    ".git", "node_modules", "dist", "build", "target", ".venv", "venv",
+    ".git", "node_modules", "build", "target", ".venv", "venv",
     "__pycache__", ".next", ".cache", ".pytest_cache", ".mypy_cache",
 }
 
@@ -726,6 +793,49 @@ class CarryOverError(RuntimeError):
     """A local data file could not be copied into the candidate checkout."""
 
 
+def _is_junction(path: Path) -> bool:
+    """A Windows directory junction: `is_symlink()` is False for it, and copying it would take the data off the other disk into a copy."""
+    if os.name != "nt":
+        return False
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return getattr(info, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)
+
+
+def _remake_junction(source: Path, destination: Path) -> None:
+    import _winapi  # noqa: PLC0415
+
+    target = os.readlink(source)
+    if target.startswith("\\\\?\\"):
+        target = target[4:]
+    if destination.exists():
+        if _is_junction(destination):
+            os.rmdir(destination)  # removes the link only
+        else:
+            raise OSError(f"{destination} exists and is not a junction")
+    _winapi.CreateJunction(target, str(destination))  # type: ignore[attr-defined]
+
+
+def _ignore_and_remake_junctions(source_root: Path, destination_root: Path) -> Callable[[str, list[str]], set[str]]:
+    """The `ignore` of `copytree`: skips the build folders and remakes, instead of following, the junctions found on the way."""
+    skip = ignore_patterns(*_NEVER_CARRIED_OVER_DIR_NAMES)
+
+    def ignore(folder: str, names: list[str]) -> set[str]:
+        ignored = set(skip(folder, names))
+        for name in set(names) - ignored:
+            child = Path(folder) / name
+            if _is_junction(child):
+                target = destination_root / child.relative_to(source_root)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _remake_junction(child, target)
+                ignored.add(name)
+        return ignored
+
+    return ignore
+
+
 def _carry_over_local_data(old_path: Path, staging_path: Path, *, progress: ProgressCallback | None = None) -> None:
     """Copies every real untracked/ignored file or directory from
     `old_path` into `staging_path` before the candidate is built or
@@ -758,12 +868,14 @@ def _carry_over_local_data(old_path: Path, staging_path: Path, *, progress: Prog
         destination = staging_path / rel_path
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if source.is_dir() and not source.is_symlink():
+            if _is_junction(source):
+                _remake_junction(source, destination)
+            elif source.is_dir() and not source.is_symlink():
                 # symlinks=True: a link is recreated as a link, never followed
                 # into whatever (possibly huge, possibly outside) it points at.
                 copytree(
                     source, destination, symlinks=True, dirs_exist_ok=True,
-                    ignore=ignore_patterns(*_NEVER_CARRIED_OVER_DIR_NAMES),
+                    ignore=_ignore_and_remake_junctions(source, destination),
                 )
             else:
                 copy2(source, destination, follow_symlinks=False)
@@ -809,7 +921,7 @@ def _manifest_from_revision(path: Path, revision: str, entry: ProjectEntry) -> P
     return _validated_manifest_text(result.stdout, entry)
 
 
-def _local_only_commits(path: Path) -> list[str]:
+def _local_only_commits(path: Path) -> list[str] | None:
     """One-line summaries of the commits in `path` that the just-fetched
     FETCH_HEAD does not contain. A checkout that carries such a commit can
     never be fast-forwarded, whatever the working tree looks like."""
@@ -818,7 +930,7 @@ def _local_only_commits(path: Path) -> list[str]:
         cwd=path, capture_output=True, timeout=GIT_TIMEOUT_S,
     )
     if result.returncode != 0:
-        return []
+        return None
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
@@ -1112,6 +1224,8 @@ def clone_or_pull(
         )
 
     local_only = _local_only_commits(path)
+    if local_only is None:
+        return InstallResult(False, f"could not tell whether {path} has local commits (`git log` failed); {path} was not modified")
     if local_only:
         listing = "; ".join(local_only[:5]) + (f" (+{len(local_only) - 5} more)" if len(local_only) > 5 else "")
         return InstallResult(
@@ -1690,6 +1804,10 @@ def _install_or_update_locked(
             except ReleaseError as exc:
                 results.append(InstallResult(False, f"{exc} - nothing was installed (the updater never falls back to the head of the branch)"))
                 return results
+        fresh = build and not path.exists()
+        marker = _first_install_marker(workspace_root, entry.name)
+        if fresh:
+            marker.write_text(entry.name, encoding="utf-8")  # on disk before the clone appears: a cut leaves the proof behind
         results.append(clone_or_pull(entry, workspace_root, verify_build=build, progress=progress, pin=pin))
         if results[0].ok and build and not was_existing_checkout:
             built = run_build_script(entry, workspace_root, progress=progress)
@@ -1698,6 +1816,8 @@ def _install_or_update_locked(
                 _rmtree_best_effort(path)
                 removed = "the new checkout was removed again" if not path.exists() else "the new checkout could not be removed"
                 results.append(InstallResult(False, f"the build of the fresh install failed, so {removed}"))
+            if not (built.ok is False and path.exists()):
+                marker.unlink(missing_ok=True)
         elif results[0].ok and build:
             _checkpoint(progress, "build", "Build already verified in an isolated staging clone before promotion.")
         elif results[0].ok:

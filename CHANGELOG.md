@@ -2,7 +2,26 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Reading a project manifest ignores a field this version does not know, with a warning; a near miss of a known field and the validator of the CI still refuse it.
+- A build or an installer no longer receives `GITHUB_TOKEN`/`GH_TOKEN`.
+- The documentation says that the signature check is on by default, what is installed and when `git reset --hard` is used, and lists the settings that were missing.
 - The README files in the eight languages state the current number of automated tests, 991.
+
+### Fixed
+
+- Local files under `dist/` are carried to the updated checkout, and a Windows junction is remade instead of copying its data.
+- The time limit of a build now reaches the processes it started.
+- A first installation cut before its build ended is set aside instead of being listed as up to date.
+- A failed `git log` is no longer taken as "no local commits".
+- Applying the deployment plan takes the workspace lock and stops on a checkout with changed tracked files.
+- Applying a train again after a failure keeps the state of before the first try.
+- A damaged line of the attempt journal no longer hides the others or breaks the next one.
+- A model replaced under the same file name is kept beside the new one; a damaged compressed bundle is reported.
+- A manifest signature over text that cannot be encoded is refused as malformed.
+- `status` says which local manifest could not be read.
+- The launchers work without a virtual environment; the long Windows locale names pick their language; PySide6 6.10 or newer is required.
 
 ## [0.6.4] - Updates keep local work and prove releases by the signed tag
 

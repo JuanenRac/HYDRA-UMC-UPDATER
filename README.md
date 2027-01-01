@@ -19,7 +19,7 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Language-Python%203.10%2B-blue.svg" alt="Language">
   <img src="https://img.shields.io/badge/Core-stdlib%20only-brightgreen.svg" alt="Core">
   <img src="https://img.shields.io/badge/Desktop-PySide6%20%7C%20Qt%20Quick-367BF5.svg" alt="Desktop">
-  <img src="https://img.shields.io/badge/Tests-991%20passing-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-1117%20passing-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.6.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-established-2EA44F.svg" alt="Maturity">
 </p>
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.6.4` |
 | Maturity | Established |
-| Tests | 991 (`python -m pytest -q tests`) |
+| Tests | 1117 (`python -m pytest -q tests`) |
 | Stack | Python 3.10+ / PySide6 / Qt Quick (QML) / Tkinter (legacy fallback) / Git / GitHub raw content |
 | Target | The PC of the person using it |
 | On real hardware | Not applicable: nothing here runs on hardware |
@@ -52,7 +52,7 @@ Each line is one part of this repository and the light says how far it is today.
 | Area | State | What it means here |
 |---|---|---|
 | Software | 🟢 | Complete for its purpose and stable; the honesty check of this README lists the known limits |
-| Tests | 🟢 | 991 automated tests, run on every change |
+| Tests | 🟢 | 1117 automated tests, run on every change |
 | Real hardware | ⚪ | Not applicable: nothing here runs on hardware |
 | Security | 🟡 | Access control, input limits or signatures are implemented and tested on a computer; nobody outside the project has reviewed them |
 | Deployment | 🟠 | Published as a release; installing it on a clean machine is documented but not recorded |
@@ -202,6 +202,7 @@ is written to `~/.hydra_umc_updater/logs/`.
   meant to run on a developer's own PC where every discovered project is
   fair game to inspect.
 - **No per-stack build logic in this tool.** The ecosystem spans 7 toolchains (Python, Rust, Go, Node/TS, Android/Kotlin, Flutter, ARM firmware). Reimplementing `npm install && npm run build` / `cargo build --release` / `./gradlew assembleDebug` / etc. HERE would create a second place that claims to know how to build each project, guaranteed to drift from that project's own real (and already correct) checks. `install.py` instead runs only the project's own non-versioning `build-test.sh` (`build-test.bat` on Windows), which verifies without incrementing any version; a project without one is refused with "No non-versioning build-test.sh/.bat found".
+- What is **installed** is the published release (or the commit of a train), not the head of the branch shown as version. Local changes and local commits are refused first; a release is then applied with `git reset --hard`.
 - **GitHub raw content, not the Releases API.** See section 2 above -
   this ecosystem's versioning convention never creates a tag/release, so
   the Releases API would be actively wrong here, not just less
@@ -259,7 +260,13 @@ Captured on a test bench with made-up sample data and no real installation behin
 |---|---|---|
 | `GITHUB_TOKEN` | none | optional read-only token; without one GitHub allows 60 requests per hour |
 | `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | a valid signature is required on the cloned commit; `0`, `false`, `no` or `off` switches the check off |
-| `HYDRA_UMC_UPDATER_RECREATE_VENV` | on | `0` keeps the old virtual environment instead of making a fresh one after a promotion |
+| `HYDRA_UMC_UPDATER_RECREATE_VENV` | on | `0` makes no virtual environment after a promotion: the promoted checkout has none and the old one stays in the `.backup` |
+| `HYDRA_UMC_UPDATER_TRAINS` | off | `1` turns on version trains |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_TRAINS` | on | `0` accepts a train that is not signed |
+| `HYDRA_UMC_UPDATER_TRAIN_PUBKEY` | - | public key a signed train is checked against |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_PACKAGES` | on | a package needs a valid signature; only the saved setting switches it off |
+| `HYDRA_UMC_UPDATER_MODEL_BUNDLES` | off | `1` allows installing signed bundles of models |
+| `HYDRA_UMC_WORKSPACE` | the parent folder | workspace used when `--workspace` is not given |
 | `--workspace` | the parent of this folder | folder that holds one subfolder per project |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | Attempts of the health check after a promotion (at most 10), with a growing wait between them (`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`, 2 s doubled each time, at most 30 s), to give a service time to start |
 | `HYDRA_UMC_UPDATER_ROLLBACK_ON_UNHEALTHY` | off | `1` puts the previous installation back when the health check still fails and reports the update as failed, keeping the promoted checkout next to it |
@@ -281,7 +288,7 @@ Requires Python 3.10 or newer.
 
 ## 🧪 Testing
 
-991 automated tests run with `python -m pytest -q tests`. They need no hardware and nothing outside this machine.
+1117 automated tests run with `python -m pytest -q tests`. They need no hardware and nothing outside this machine.
 
 The CI runs `HYDRA_UMC_CI=1 python tools/ci_validate.py`, which checks the manifest, the documents, the eight READMEs and the pictures.
 

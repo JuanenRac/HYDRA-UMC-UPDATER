@@ -284,6 +284,10 @@ def verify_manifest(
         return _refuse("key_not_yet_valid", key_id)
     if key.not_after is not None and now >= key.not_after:
         return _refuse("key_expired", key_id)
-    if not verify(key.public, canonical_message(manifest), bytes.fromhex(signature)):
+    try:
+        message = canonical_message(manifest)
+    except UnicodeEncodeError:  # a lone surrogate in a text of the JSON
+        return _refuse("malformed")
+    if not verify(key.public, message, bytes.fromhex(signature)):
         return _refuse("bad_signature", key_id)
     return ManifestVerdict(True, "ok", key_id)

@@ -69,8 +69,9 @@ def record_attempt(
         directory = workspace_root / EVIDENCE_DIRECTORY
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / EVIDENCE_FILE
+        cut = path.is_file() and path.stat().st_size > 0 and not path.read_bytes().endswith(b"\n")
         with path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(line, sort_keys=True) + "\n")
+            stream.write(("\n" if cut else "") + json.dumps(line, sort_keys=True) + "\n")  # never glued to a line that a power loss cut
         return path
     except OSError as error:
         # The attempt is still reported to the person; only the evidence file could not be written, and that is said instead of passing unnoticed.
@@ -81,6 +82,13 @@ def record_attempt(
 def read_attempts(workspace_root: Path) -> list[dict[str, Any]]:
     path = workspace_root / EVIDENCE_DIRECTORY / EVIDENCE_FILE
     try:
-        return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        lines = path.read_text(encoding="utf-8").split("\n")
     except (OSError, ValueError):
         return []
+    attempts: list[dict[str, Any]] = []
+    for line in lines:
+        try:
+            attempts.append(json.loads(line))
+        except ValueError:
+            continue  # a line cut by a power loss (or the empty end): the others are still true
+    return attempts

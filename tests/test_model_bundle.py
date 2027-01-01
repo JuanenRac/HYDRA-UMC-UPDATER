@@ -127,6 +127,14 @@ class TestInstall:
         assert KEY.public_key().verify(bytes.fromhex(registry.with_name("registry.json.sig").read_text().strip()), registry.read_bytes()) is None
         assert not list(registry.parent.glob("*.part")) and not list(models.glob("*.part")) and not registry.with_name("registry.json.lock").exists()
 
+    def test_a_model_replaced_under_the_same_name_is_kept_beside_the_new_one(self, tmp_path, key_file, node, on):
+        registry, models = node
+        model_bundle.install_bundle(bundle(tmp_path, V1, {"det-1.0.0.hef": HEF1}), registry, models, key_file)
+        rebuilt = [entry("det", "1.0.0", HEF2)]
+        model_bundle.install_bundle(bundle(tmp_path, rebuilt, {"det-1.0.0.hef": HEF2}, name="b2.zip"), registry, models, key_file)
+        assert (models / "det-1.0.0.hef").read_bytes() == HEF2
+        assert (models / "det-1.0.0.hef.prev").read_bytes() == HEF1
+
     def test_an_update_keeps_the_previous_registry_and_signature(self, tmp_path, key_file, node, on):
         registry, models = node
         model_bundle.install_bundle(bundle(tmp_path, V1, {"det-1.0.0.hef": HEF1}), registry, models, key_file)

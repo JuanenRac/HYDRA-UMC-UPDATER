@@ -28,7 +28,7 @@ it. If you discover a vulnerability affecting:
   from a commit that fails `git verify-commit` while the requirement
   (`HYDRA_UMC_UPDATER_REQUIRE_SIGNED=1`, or `require_signed_commits` in
   the saved settings) is on. The gate covers a first install and an
-  update. It is off by default and only as strong as the keyring or ssh
+  update. It is on by default and only as strong as the keyring or ssh
   allowed-signers file of the machine it runs on; a damaged settings file
   is read as "required". With the gate off, the `build-test` script of the
   commit being installed runs with this user's privileges before anything
