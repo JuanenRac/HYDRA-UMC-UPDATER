@@ -152,8 +152,9 @@ deliberate and load-bearing: **a healthy local checkout is never
 replaced**. A real local edit (this tool is meant to also run on a
 developer machine, not only the CM5) or a diverged branch makes the
 update fail loudly — and when the cause is a commit that exists only in
-the local checkout, the message names it — never a silent reset or a
-discarded change:
+the local checkout, the message names it — never a silently discarded
+change (a release or train pin is applied with `git reset --hard` only
+after local changes and local commits have been refused):
 
 ```
 $ cd /path/to/workspace/SOME-PROJECT && git log --oneline -1

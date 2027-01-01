@@ -66,6 +66,7 @@ PREVIOUS_FILE = "previous.json"
 CURRENT_FILE = "current.json"
 FIRST_INSTALLED_FILE = "first-installed.json"
 TRASH_DIR = "trash"
+PENDING_FILE = "apply-pending.txt"
 PLAN_SCHEMA_VERSION = "1.0"
 
 _NAME = re.compile(rf"^{re.escape(_PROFILE.repo_prefix)}(-[A-Z0-9-]+)?\Z")
@@ -490,15 +491,19 @@ def apply_train(
         return ApplyOutcome(False, messages=["unknown project(s), nothing was installed: " + ", ".join(missing)])
     if not plan.changes:
         return ApplyOutcome(True, messages=["every repository is already on the commit of the train"])
-    if remember:
+    pending = state_dir(workspace_root) / PENDING_FILE
+    target_digest = hashlib.sha256(train_to_json(plan.train).encode("utf-8")).hexdigest()  # a train file need not carry its own
+    resumed = remember and _read_pending(pending) == target_digest and load_previous(workspace_root) is not None
+    if remember and not resumed:
         previous = snapshot_installed(plan.train, workspace_root, f"before {plan.train.name}")
         if previous is not None:
             _write_atomic(state_dir(workspace_root) / PREVIOUS_FILE, train_to_json(previous))
             _remember_previous(workspace_root)
     outcome = ApplyOutcome(True)
-    first_installed: list[dict[str, str]] = []
+    first_installed: list[dict[str, str]] = _read_first_installed(workspace_root) if resumed else []
     if remember:
         _write_first_installed(workspace_root, plan.train.name, first_installed)
+        _write_atomic(pending, target_digest)
     for item in plan.changes:
         pin = PinSpec(item.commit, item.version, _manifest_digest_of(plan.train, item.name), allow_downgrade=item.action == "downgrade", signed_train=plan.train.signed)
         results = installer(entries[item.name], workspace_root, build=build, progress=progress, pin=pin)
@@ -517,7 +522,23 @@ def apply_train(
                 _write_first_installed(workspace_root, plan.train.name, first_installed)
     if remember:
         _write_atomic(state_dir(workspace_root) / CURRENT_FILE, train_to_json(plan.train))
+        pending.unlink(missing_ok=True)
     return outcome
+
+
+def _read_pending(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def _read_first_installed(workspace_root: Path) -> list[dict[str, str]]:
+    try:
+        data = json.loads((state_dir(workspace_root) / FIRST_INSTALLED_FILE).read_text(encoding="utf-8"))
+        return [{"name": str(row["name"]), "commit": str(row["commit"])} for row in data["repositories"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
 
 
 def _manifest_digest_of(train: Train, name: str) -> str | None:

@@ -19,7 +19,7 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Language-Python%203.10%2B-blue.svg" alt="Language">
   <img src="https://img.shields.io/badge/Core-stdlib%20only-brightgreen.svg" alt="Core">
   <img src="https://img.shields.io/badge/Desktop-PySide6%20%7C%20Qt%20Quick-367BF5.svg" alt="Desktop">
-  <img src="https://img.shields.io/badge/Tests-991%20passing-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-1117%20passing-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.6.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-established-2EA44F.svg" alt="Maturity">
 </p>
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | バージョン | `0.6.4` |
 | 成熟度 | 確立 |
-| テスト | 991 (`python -m pytest -q tests`) |
+| テスト | 1117 (`python -m pytest -q tests`) |
 | 技術 | Python 3.10+ / PySide6 / Qt Quick (QML) / Tkinter (legacy fallback) / Git / GitHub raw content |
 | 対象 | 利用者の PC |
 | 実機での確認 | 対象外：ここにあるものはハードウェア上では動きません |
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 | 領域 | 状態 | ここでの意味 |
 |---|---|---|
 | ソフトウェア | 🟢 | 目的に対して完成していて安定しています。既知の制限はこの README の正直さの確認に書かれています |
-| テスト | 🟢 | 自動テスト 991 件。変更のたびに実行されます |
+| テスト | 🟢 | 自動テスト 1117 件。変更のたびに実行されます |
 | 実機 | ⚪ | 対象外：ここにあるものはハードウェア上では動きません |
 | セキュリティ | 🟡 | アクセス制御、入力の制限、署名のいずれかは実装されコンピューター上で試験済みですが、プロジェクト外の誰もレビューしていません |
 | デプロイ | 🟠 | リリースとして公開されています。新しい環境へのインストールは文書化されていますが記録はありません |
@@ -148,6 +148,7 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 - **ウィンドウ表示のGUIは実在し、8言語対応の多言語です(`i18n.py`)—— `--cli` は意図的にそうなっていません。** 実在するすべてのウィジェットは、言語 `Combobox`(en/es/fr/it/de/zh/ja/pt、公開ダッシュボードとすべてのREADMEが提供するのと同じ8言語)から保存された設定またはOS自身のロケールに基づいて検出され、リアルタイムでラベルが再表示されます。プロジェクト/ファミリー名と各プロジェクト自身の実際の `notes`/`tech` テキストは未翻訳のままです—— `registry.py` がそれらの唯一の信頼できる情報源であり、8つの並行した実際のエンジニアリングドキュメントのコピーはそれを妨げてしまいます。`--cli` の出力は意図的に英語のみのままです:これはスクリプト化/パイプ処理を想定しており、安定してgrep可能なテキストがローカライゼーションよりも重要な場面のためです。
 - **`deploy` は制限ではなく分類です。** 発見されたプロジェクトすべてを「CM5 に属するもの」として扱うのは誤りでした——ファームウェアリポジトリは PC からコンパイル・書き込みされます（CM5 は CAN-OTA 経由で最終的なバイナリだけを必要とし、このリポジトリ自身のソースコードを必要とすることは決してありません）。また、いくつかのツール（URTC-FLASHER、HYDRA-UMC-SUITE、HYDRA-UMC-TOOL-CLI……）は、セル自体の内部ではなく、オペレーター自身のワークステーションで実行されることを意図しています。`registry.py` の `deploy` フィールド（"cm5" / "user-pc" / "mobile" / "wearable" / "dev-server"）がそれを記録しており、GUI のフィルターはそれを妥当な出発点として使用します——厳格な制限ではありません。なぜなら、この同じツールは開発者自身の PC 上でも実行されることを意図しており、その場合は発見されたプロジェクトのすべてが検査対象になり得るからです。
 - **本ツールには技術スタックごとのビルドロジックがありません。** このエコシステムは 7 つのツールチェーン（Python、Rust、Go、Node/TS、Android/Kotlin、Flutter、ARM ファームウェア）にまたがります。`npm install && npm run build` / `cargo build --release` / `./gradlew assembleDebug` などを*ここで*再実装すると、各プロジェクトのビルド方法を知っていると主張する場所がもう 1 つ増え、そのプロジェクト自身の実際の（すでに正しい）チェックから必ずずれていきます。代わりに `install.py` は、プロジェクト自身のバージョンを上げない `build-test.sh`（Windows では `build-test.bat`）だけを実行します。これはバージョンを上げずに検証を行うもので、無いプロジェクトは "No non-versioning build-test.sh/.bat found" で拒否されます。
+- **インストールされる**のは公開されたリリース（またはトレインのコミット）であり、バージョンとして表示されるブランチの先頭ではありません。ローカルの変更とコミットは先に拒否され、その後リリースは `git reset --hard` で適用されます。
 - **Releases API ではなく GitHub の生コンテンツを使用。** 上記の第 2 節を参照——このエコシステムのバージョン管理慣例はタグ/リリースを一切作成しないため、ここで Releases API を使うことは、単に不便なだけでなく、積極的に間違っています。
 - **一時的なネットワーク障害には本物の再試行があるが、確定的な応答には決してない。** 実際の GitHub へのリクエストはすべて（`github_client.py` の `_urlopen_with_retries`）、接続がまったく応答を得られなかった場合（DNS/タイムアウト/リセット）に限り、バックオフを伴って最大 3 回まで再試行します。GitHub が実際に返した本物の HTTP ステータス——404、500、`Retry-After` のない 403——は決して再試行されません。GitHub はすでに応答しており、再度叩いても同じ結果のためにレート制限をさらに消費するだけだからです。
 - **不正な形式のリモートカタログは大きく失敗するが、1 つの不正なプロジェクトはそうではない。** GitHub のリポジトリ一覧そのものに到達できない、または解析できない場合、`discover_remote_projects()` は例外を送出します——`gui.py` と `main.py` はどちらもすでにこれを捕捉し、壊れた、あるいは空のスキャンを表示する代わりに、ローカルで発見されたプロジェクト一覧にフォールバックします。対照的に、単一リポジトリの不正な形式のマニフェストは、そのスキャン自身の `errors` リストに隔離され、残りの発見処理を決して中断させません——実際のフィクスチャサーバーを使ったテスト（`tests/test_github_client.py`）が両方の経路を証明しています。
@@ -193,7 +194,13 @@ OK  Updated /home/pi/HYDRA-UMC/HYDRA-UMC-SERVER to v0.0.9 (commit 1a2b3c4d5e6f) 
 |---|---|---|
 | `GITHUB_TOKEN` | なし | 任意の読み取り専用トークン。無い場合 GitHub は 1 時間あたり 60 リクエストまで |
 | `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | クローンしたコミットに有効な署名が必要です。`0`、`false`、`no`、`off` で確認をオフにします |
-| `HYDRA_UMC_UPDATER_RECREATE_VENV` | オン | `0` で、昇格後に新しい仮想環境を作らず古いものを使い続けます |
+| `HYDRA_UMC_UPDATER_RECREATE_VENV` | オン | `0` の場合は昇格後に仮想環境を作りません。新しいチェックアウトには環境がなく、古いものは `.backup` に残ります |
+| `HYDRA_UMC_UPDATER_TRAINS` | オフ | `1` でバージョントレインを有効にします |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_TRAINS` | オン | `0` で署名のないトレインを受け付けます |
+| `HYDRA_UMC_UPDATER_TRAIN_PUBKEY` | - | 署名付きトレインの検証に使う公開鍵 |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_PACKAGES` | オン | パッケージには有効な署名が必要です。無効にできるのは保存された設定だけです |
+| `HYDRA_UMC_UPDATER_MODEL_BUNDLES` | オフ | `1` で署名付きモデルバンドルのインストールを許可します |
+| `HYDRA_UMC_WORKSPACE` | 親フォルダー | `--workspace` を指定しない場合の作業フォルダー |
 | `--workspace` | このフォルダーの親 | プロジェクトごとのサブフォルダーを持つフォルダー |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | 昇格後のヘルスチェックの試行回数（最大 10）。試行の間隔は徐々に長くなり（`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`、2 秒を毎回倍にし最大 30 秒）、サービスが起動する時間を与えます |
 | `HYDRA_UMC_UPDATER_ROLLBACK_ON_UNHEALTHY` | オフ | `1` にすると、ヘルスチェックが失敗し続ける場合に以前のインストールを戻し、更新を失敗として報告します（昇格したチェックアウトは隣に残します） |
@@ -215,7 +222,7 @@ Python 3.10 以上が必要です。
 
 ## 🧪 テスト
 
-`python -m pytest -q tests` で自動テスト 991 件を実行します。 ハードウェアも、このマシンの外にあるものも必要ありません。
+`python -m pytest -q tests` で自動テスト 1117 件を実行します。 ハードウェアも、このマシンの外にあるものも必要ありません。
 
 CI は `HYDRA_UMC_CI=1 python tools/ci_validate.py` を実行し、マニフェスト、文書、8 つの README、図を検査します。
 

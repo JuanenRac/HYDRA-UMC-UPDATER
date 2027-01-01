@@ -7,7 +7,8 @@
 #
 # IMPORTANT:
 #
-# This does NOT use GitHub Releases or tags.
+# The version SHOWN does not come from GitHub Releases or tags (what is
+# INSTALLED does: install.py takes the published release).
 #
 # The ecosystem's versioning convention stores the public project version in
 # hydra-umc.project.json. Builds must keep their native package/firmware

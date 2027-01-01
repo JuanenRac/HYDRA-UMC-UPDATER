@@ -49,6 +49,7 @@ cd /d "%~dp0"
 if exist .venv\Scripts\python.exe (
     .venv\Scripts\python.exe -m hydra_umc_updater.main %*
 ) else (
+    set "PYTHONPATH=%~dp0src;%PYTHONPATH%"
     python -m hydra_umc_updater.main %*
 )
 

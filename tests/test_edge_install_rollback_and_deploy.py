@@ -179,5 +179,6 @@ def test_the_run_helper_turns_usual_failures_into_exit_codes(tmp_path: Path, cod
         raise FileNotFoundError("nope")
 
     monkeypatch.setattr(install.subprocess, "run", fake_run)
+    monkeypatch.setattr(install, "_run_tree", fake_run)  # a command with a time limit that is not git
     result = install._run(["nothing"], tmp_path, capture_output=True, timeout=1)
     assert result.returncode == code

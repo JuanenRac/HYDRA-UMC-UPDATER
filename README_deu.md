@@ -19,7 +19,7 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/Language-Python%203.10%2B-blue.svg" alt="Language">
   <img src="https://img.shields.io/badge/Core-stdlib%20only-brightgreen.svg" alt="Core">
   <img src="https://img.shields.io/badge/Desktop-PySide6%20%7C%20Qt%20Quick-367BF5.svg" alt="Desktop">
-  <img src="https://img.shields.io/badge/Tests-991%20passing-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-1117%20passing-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.6.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-established-2EA44F.svg" alt="Maturity">
 </p>
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.6.4` |
 | Reifegrad | Etabliert |
-| Tests | 991 (`python -m pytest -q tests`) |
+| Tests | 1117 (`python -m pytest -q tests`) |
 | Technik | Python 3.10+ / PySide6 / Qt Quick (QML) / Tkinter (legacy fallback) / Git / GitHub raw content |
 | Ziel | Der PC der Person, die es benutzt |
 | Auf echter Hardware | Nicht zutreffend: nichts hiervon läuft auf Hardware |
@@ -52,7 +52,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 | Bereich | Stand | Was das hier bedeutet |
 |---|---|---|
 | Software | 🟢 | Für seinen Zweck vollständig und stabil; die Ehrlichkeitsprüfung in diesem README nennt die bekannten Grenzen |
-| Tests | 🟢 | 991 automatische Tests, bei jeder Änderung ausgeführt |
+| Tests | 🟢 | 1117 automatische Tests, bei jeder Änderung ausgeführt |
 | Echte Hardware | ⚪ | Nicht zutreffend: nichts hiervon läuft auf Hardware |
 | Sicherheit | 🟡 | Zugriffskontrolle, Eingabegrenzen oder Signaturen sind umgesetzt und auf einem Rechner getestet; niemand außerhalb des Projekts hat sie geprüft |
 | Bereitstellung | 🟠 | Als Release veröffentlicht; die Installation auf einem frischen Rechner ist dokumentiert, aber nicht vermerkt |
@@ -205,6 +205,7 @@ für die ausgewählte Zeile.
   selbe Tool auch auf dem eigenen PC eines Entwicklers laufen soll, wo
   jedes entdeckte Projekt gleichermaßen zulässig zu inspizieren ist.
 - **Keine stack-spezifische Build-Logik in diesem Werkzeug.** Das Ökosystem umfasst 7 Toolchains (Python, Rust, Go, Node/TS, Android/Kotlin, Flutter, ARM-Firmware). `npm install && npm run build` / `cargo build --release` / `./gradlew assembleDebug` / usw. HIER nachzubauen würde einen zweiten Ort schaffen, der behauptet zu wissen, wie jedes Projekt gebaut wird, und garantiert von den echten (und bereits korrekten) Prüfungen des Projekts selbst abdriftet. `install.py` führt stattdessen nur das nicht versionierende `build-test.sh` des Projekts aus (`build-test.bat` unter Windows), das prüft, ohne eine Version zu erhöhen; ein Projekt ohne ein solches wird mit "No non-versioning build-test.sh/.bat found" abgelehnt.
+- **Installiert** wird das veröffentlichte Release (oder der Commit eines Zugs), nicht die Spitze des Branchs, die als Version angezeigt wird. Lokale Änderungen und Commits werden zuerst abgelehnt; danach wird ein Release mit `git reset --hard` angewendet.
 - **GitHub-Rohinhalt, nicht die Releases-API.** Siehe Abschnitt 2 oben -
   die Versionierungskonvention dieses Ökosystems erzeugt nie ein
   Tag/Release, daher wäre die Releases-API hier aktiv falsch, nicht nur
@@ -280,7 +281,13 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 |---|---|---|
 | `GITHUB_TOKEN` | keiner | optionales Nur-Lese-Token; ohne eins erlaubt GitHub 60 Anfragen pro Stunde |
 | `HYDRA_UMC_UPDATER_REQUIRE_SIGNED` | `1` | eine gültige Signatur am geklonten Commit ist Pflicht; `0`, `false`, `no` oder `off` schaltet die Prüfung ab |
-| `HYDRA_UMC_UPDATER_RECREATE_VENV` | an | `0` behält die alte virtuelle Umgebung, statt nach einer Übernahme eine neue anzulegen |
+| `HYDRA_UMC_UPDATER_RECREATE_VENV` | an | `0` legt nach der Übernahme keine virtuelle Umgebung an: der neue Checkout hat keine, die alte bleibt im `.backup` |
+| `HYDRA_UMC_UPDATER_TRAINS` | aus | `1` schaltet die Versionszüge ein |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_TRAINS` | an | `0` akzeptiert einen unsignierten Zug |
+| `HYDRA_UMC_UPDATER_TRAIN_PUBKEY` | - | öffentlicher Schlüssel, gegen den ein signierter Zug geprüft wird |
+| `HYDRA_UMC_UPDATER_REQUIRE_SIGNED_PACKAGES` | an | ein Paket braucht eine gültige Signatur; nur die gespeicherte Einstellung schaltet das ab |
+| `HYDRA_UMC_UPDATER_MODEL_BUNDLES` | aus | `1` erlaubt das Installieren signierter Modellpakete |
+| `HYDRA_UMC_WORKSPACE` | der übergeordnete Ordner | Arbeitsordner, wenn `--workspace` fehlt |
 | `--workspace` | der übergeordnete Ordner dieses Ordners | Ordner mit einem Unterordner je Projekt |
 | `HYDRA_UMC_UPDATER_HEALTH_RETRIES` | `1` | Versuche der Gesundheitsprüfung nach einer Übernahme (höchstens 10) mit wachsender Wartezeit dazwischen (`HYDRA_UMC_UPDATER_HEALTH_RETRY_DELAY`, 2 s, jedes Mal verdoppelt, höchstens 30 s), damit ein Dienst Zeit zum Starten hat |
 | `HYDRA_UMC_UPDATER_ROLLBACK_ON_UNHEALTHY` | aus | `1` stellt die vorherige Installation wieder her, wenn die Gesundheitsprüfung weiter fehlschlägt, und meldet das Update als fehlgeschlagen; der übernommene Stand bleibt daneben erhalten |
@@ -302,7 +309,7 @@ Benötigt Python 3.10 oder neuer.
 
 ## 🧪 Tests
 
-991 automatische Tests laufen mit `python -m pytest -q tests`. Sie brauchen weder Hardware noch etwas außerhalb dieses Rechners.
+1117 automatische Tests laufen mit `python -m pytest -q tests`. Sie brauchen weder Hardware noch etwas außerhalb dieses Rechners.
 
 Die CI führt `HYDRA_UMC_CI=1 python tools/ci_validate.py` aus; das prüft das Manifest, die Dokumente, die acht READMEs und die Bilder.
 

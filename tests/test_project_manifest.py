@@ -135,7 +135,8 @@ def test_rejects_unknown_fields_to_prevent_silent_dashboard_drift():
     data = valid_manifest()
     data["deployment"] = "cm5"
     with pytest.raises(ManifestValidationError, match="unknown field"):
-        parse_manifest(json.dumps(data))
+        parse_manifest(json.dumps(data), strict=True)  # what the validator of the CI asks for
+    assert parse_manifest(json.dumps(data)).name == data["name"]  # an installed updater still lists the project
 
 
 def test_accepts_the_evidence_record_of_a_bench_or_field_project():

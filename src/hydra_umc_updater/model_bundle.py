@@ -33,6 +33,7 @@ import re
 import shutil
 import time
 import zipfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -119,7 +120,7 @@ def _read_members(path: Path) -> dict[str, bytes]:
             try:
                 with archive.open(info) as handle:
                     data = handle.read(info.file_size + 1)
-            except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
+            except (OSError, zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError) as exc:
                 raise PackageError("models_unreadable", f"{path.name} is not a readable bundle: {exc}", name=path.name, detail=str(exc)) from exc
             if len(data) != info.file_size:
                 raise PackageError("models_hash_bad", f"{info.filename} is not the size the bundle announces.", member=info.filename)
@@ -292,6 +293,9 @@ def install_bundle(bundle: Path, registry_path: Path, models_dir: Path, public_k
             installed = []
             for name, target in targets.items():
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_file() and target.read_bytes() != members[name]:
+                    # the earlier model stays beside the new one: the .prev registry asks for its digest
+                    shutil.copy2(target, target.with_name(target.name + PREVIOUS_SUFFIX))
                 _replace(target, members[name])
                 installed.append(name)
             signature_path = registry_path.with_name(registry_path.name + ".sig")

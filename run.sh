@@ -53,6 +53,7 @@ elif [ -x .venv/Scripts/python.exe ]; then
     VPY=".venv/Scripts/python.exe"
 else
     VPY="python3"
+    export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 fi
 
 "$VPY" -m hydra_umc_updater.main "$@"

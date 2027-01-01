@@ -38,7 +38,7 @@ def main() -> int:
     for path in manifest_paths:
         project_name = path.parent.name
         try:
-            manifest = parse_manifest(path.read_text(encoding="utf-8"), expected_name=project_name)
+            manifest = parse_manifest(path.read_text(encoding="utf-8"), expected_name=project_name, strict=True)
         except (OSError, ManifestValidationError) as exc:
             errors.append(f"{project_name}: invalid {MANIFEST_FILE}: {exc}")
             continue
