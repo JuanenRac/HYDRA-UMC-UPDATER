@@ -200,7 +200,7 @@ class _FakeResponse:
     def __exit__(self, *exc_info: object) -> bool:
         return False
 
-    def read(self) -> bytes:
+    def read(self, amount: int = -1) -> bytes:
         return self._data
 
 
@@ -321,7 +321,7 @@ def test_describe_http_error_falls_back_for_a_real_access_restriction():
     # access restriction, not a transient, actionable rate limit.
     assert describe_http_error(_http_error(403)) == "HTTP 403"
     assert describe_http_error(_http_error(403, {"X-RateLimit-Remaining": "5"})) == "HTTP 403"
-    assert describe_http_error(_http_error(404)) == "HTTP 404"
+    assert describe_http_error(_http_error(404)).startswith("HTTP 404: not found")
 
 
 def test_is_primary_rate_limited_recognizes_the_real_signal():

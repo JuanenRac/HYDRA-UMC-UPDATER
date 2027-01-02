@@ -53,4 +53,6 @@ if exist .venv\Scripts\python.exe (
     python -m hydra_umc_updater.main %*
 )
 
+set "RC=%ERRORLEVEL%"
 %KEEP_OPEN%
+exit /b %RC%

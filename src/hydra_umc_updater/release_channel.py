@@ -66,7 +66,7 @@ def fetch_json(url: str) -> Any:
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
+    request = github_client.api_request(url, headers)
     raw = github_client._urlopen_with_retries(request, timeout=github_client.REQUEST_TIMEOUT_S)
     return json.loads(raw.decode("utf-8"))
 

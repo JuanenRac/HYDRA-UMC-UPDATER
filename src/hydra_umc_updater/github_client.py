@@ -161,7 +161,22 @@ def describe_http_error(exc: urllib.error.HTTPError) -> str:
                     f"rate limited by GitHub - resets at {reset_at.isoformat()} "
                     "(unauthenticated requests are capped at 60/hour; set GITHUB_TOKEN to raise the limit)"
                 )
+    if exc.code == 404:
+        return "HTTP 404: not found (no such repository, release or file, or no access to it)"
     return f"HTTP {exc.code}"
+
+
+#: The largest answer of the API that is read.
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+
+
+def api_request(url: str, headers: dict[str, str]) -> urllib.request.Request:
+    """A GET whose `Authorization` header is not repeated to wherever a redirect points."""
+    plain = {key: value for key, value in headers.items() if key != "Authorization"}
+    request = urllib.request.Request(url, headers=plain, method="GET")
+    if "Authorization" in headers:
+        request.add_unredirected_header("Authorization", headers["Authorization"])
+    return request
 
 
 def _urlopen_with_retries(
@@ -199,7 +214,10 @@ def _urlopen_with_retries(
             with opener(request, timeout=timeout) as response:
                 if response_headers is not None and getattr(response, "headers", None) is not None:
                     response_headers.update({key: value for key, value in response.headers.items()})
-                return response.read()
+                body = response.read(MAX_RESPONSE_BYTES + 1)
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise http.client.HTTPException("the answer is larger than allowed")
+                return body
         except urllib.error.HTTPError as exc:
             retry_after = _retry_after_seconds(exc)
             if retry_after is None or attempt >= max_attempts:
@@ -381,7 +399,7 @@ def discover_remote_projects(
         cached = cache.get(url) if cache is not None else None
         if cached is not None:
             request_headers["If-None-Match"] = cached[0]
-        request = urllib.request.Request(url, headers=request_headers, method="GET")
+        request = api_request(url, request_headers)
         try:
             answer_headers: dict[str, str] = {}
             try:
@@ -411,7 +429,7 @@ def discover_remote_projects(
         for item in payload:
             # A fork is somebody else's copy of a repository, never one of the
             # ecosystem's own projects.
-            if isinstance(item, dict) and isinstance(item.get("name"), str) and item.get("fork") is not True:
+            if isinstance(item, dict) and isinstance(item.get("name"), str) and item.get("fork") is not True and item.get("archived") is not True:
                 branch = item.get("default_branch")
                 candidates.append((item["name"], branch if isinstance(branch, str) and branch else "main"))
         if len(payload) < 100:
