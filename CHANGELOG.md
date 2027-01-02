@@ -2,8 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- `rollback <PROJECT>` puts the newest backup of a project back.
+- `HYDRA_UMC_UPDATER_SIGNER_FINGERPRINTS` accepts only the listed signing keys. Off by default.
+- An update does not start without free space for it (`HYDRA_UMC_UPDATER_MIN_FREE_MB`, 500 by default, 0 off).
+
 ### Changed
 
+- `install` and `update` ask before they change anything; scripts pass `--yes`.
+- Archived repositories are not offered, and the GitHub token is not repeated to where a redirect points.
+- A backup is dated by when it was set aside, and `prune-backups` also removes old rolled-back versions.
 - Reading a project manifest ignores a field this version does not know, with a warning; a near miss of a known field and the validator of the CI still refuse it.
 - A build or an installer no longer receives `GITHUB_TOKEN`/`GH_TOKEN`.
 - The documentation says that the signature check is on by default, what is installed and when `git reset --hard` is used, and lists the settings that were missing.
@@ -18,6 +27,11 @@
 - The time limit of a build now reaches the processes it started.
 - A first installation cut before its build ended is set aside instead of being listed as up to date.
 - A failed `git log` is no longer taken as "no local commits".
+- With `HYDRA_UMC_UPDATER_ROLLBACK_ON_UNHEALTHY` on, a new `.venv` that cannot be created puts the previous installation back.
+- `status --json` lists the broken manifests, and the windows name them.
+- The windows do not close in the middle of an operation, a batch names every project that failed, and the older window warns when signatures are off.
+- A package with no signature is no longer reported as installed from a signed one, and a setting that cannot be saved is said.
+- `run.bat` keeps the exit code of the program.
 - Applying the deployment plan takes the workspace lock and stops on a checkout with changed tracked files.
 - Applying a train again after a failure keeps the state of before the first try.
 - A damaged line of the attempt journal no longer hides the others or breaks the next one.

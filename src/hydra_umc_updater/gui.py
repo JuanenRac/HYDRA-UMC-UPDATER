@@ -51,7 +51,7 @@ from tkinter import filedialog, messagebox, ttk
 from . import __version__, i18n, settings
 from .detect import LocalStatus, discover_workspace
 from .github_client import RemoteStatus, default_etag_cache, discover_remote_projects, fetch_all
-from .install import InstallResult, install_or_update
+from .install import InstallResult, install_or_update, signature_required
 from .registry import GITHUB_OWNER
 
 #: Order matters - shown left-to-right in the filter dropdown, "all" first.
@@ -428,7 +428,8 @@ class UpdaterGUI:
         if lang is None or lang == self.lang:
             return
         self.lang = lang
-        i18n.save_lang_preference(lang)
+        if not i18n.save_lang_preference(lang):
+            self._append_log(self.t("msg_settings_not_saved", path=settings.SETTINGS_PATH))
         self._apply_language(lang)
 
     def _apply_language(self, lang: str, *, rerender: bool = True) -> None:
@@ -507,7 +508,8 @@ class UpdaterGUI:
         # Real user request: remember this choice - see settings.py's own
         # module docstring; the Qt Quick GUI's setWorkspaceUrl() does the
         # same for the same reason.
-        settings.save_workspace_root(self.workspace_root)
+        if not settings.save_workspace_root(self.workspace_root):
+            self._append_log(self.t("msg_settings_not_saved", path=settings.SETTINGS_PATH))
         self.workspace_lbl.config(text=str(self.workspace_root))
         self._append_log(self.t("log_workspace_changed", path=self.workspace_root))
         self._refresh(offline=self.offline_var.get())
@@ -717,6 +719,17 @@ class UpdaterGUI:
             return None
         return next((ls for ls in self.locals_ if ls.entry.name == sel[0]), None)
 
+    def close_window(self) -> None:
+        """Closing in the middle of an install would cut it at any point."""
+        if self._busy:
+            messagebox.showwarning("HYDRA-UMC-UPDATER", self.t("msg_close_while_busy"))
+            return
+        self.root.destroy()
+
+    def warn_unsigned(self) -> None:
+        if not signature_required():
+            self._append_log(self.t("signature_off_warning"))
+
     def _install_selected(self) -> None:
         ls = self._selected_local()
         if ls is None:
@@ -816,6 +829,8 @@ class UpdaterGUI:
 
 def launch_gui(workspace_root: Path) -> int:
     root = tk.Tk()
-    UpdaterGUI(root, workspace_root)
+    window = UpdaterGUI(root, workspace_root)
+    root.protocol("WM_DELETE_WINDOW", window.close_window)
+    window.warn_unsigned()
     root.mainloop()
     return 0

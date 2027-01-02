@@ -17,8 +17,10 @@ already-configured language is never silently lost.
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
+from uuid import uuid4
 from typing import Any
 
 from .updater_core import HYDRA_PROFILE as _PROFILE
@@ -30,6 +32,8 @@ from .common_gate import parse_mode as _parse_mode
 #: object, read-modify-write on every save so setting one key never
 #: clobbers another.
 SETTINGS_PATH = Path.home() / f"{_PROFILE.file_prefix}_settings.json"
+
+_LOGGER = logging.getLogger(__name__)
 
 #: The old, language-only settings file `i18n.py` used before this
 #: module existed - read once, as a migration source, if `SETTINGS_PATH`
@@ -50,27 +54,35 @@ def load_settings() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def save_settings(**updates: Any) -> None:
+def save_settings(**updates: Any) -> bool:
     """Merges `updates` into whatever is already saved and writes the
     real, combined result back - best-effort, matching `i18n.py`'s own
     non-fatal-on-failure convention (a read-only home directory or a
     permissions issue must never crash the GUI over a saved preference).
+    Returns False when nothing was saved.
     """
     # A file that cannot be read is never written over: starting from "nothing saved" would drop the signing settings it may hold and
     # turn it into a valid file, which would end the fail-closed reading of a damaged one.
     if settings_file_is_damaged():
-        return
+        _LOGGER.warning("not saved: %s is damaged; repair it or move it away", SETTINGS_PATH)
+        return False
     current = load_settings()
     current.update(updates)
-    temporary = SETTINGS_PATH.with_name(SETTINGS_PATH.name + ".tmp")
+    temporary = SETTINGS_PATH.with_name(f"{SETTINGS_PATH.name}.{os.getpid()}.{uuid4().hex[:8]}.tmp")
     try:
-        temporary.write_text(json.dumps(current, indent=2), encoding="utf-8")
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps(current, indent=2))
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, SETTINGS_PATH)  # whole file or the old one, never half of one
+        return True
     except OSError:
         try:
             temporary.unlink()
         except OSError:
             pass
+        _LOGGER.warning("not saved: %s could not be written", SETTINGS_PATH)
+        return False
 
 
 def get_saved_workspace_root() -> Path | None:
@@ -86,8 +98,8 @@ def get_saved_workspace_root() -> Path | None:
     return path if path.is_dir() else None
 
 
-def save_workspace_root(path: Path) -> None:
-    save_settings(workspace_root=str(path))
+def save_workspace_root(path: Path) -> bool:
+    return save_settings(workspace_root=str(path))
 
 
 def get_saved_lang() -> str | None:
@@ -108,8 +120,8 @@ def get_saved_lang() -> str | None:
     return legacy_lang if isinstance(legacy_lang, str) and legacy_lang else None
 
 
-def save_lang(lang: str) -> None:
-    save_settings(lang=lang)
+def save_lang(lang: str) -> bool:
+    return save_settings(lang=lang)
 
 
 def settings_file_is_damaged() -> bool:

@@ -106,6 +106,8 @@ _JOURNAL_FILENAME = f"{_PROFILE.file_prefix}_promotion_journal.json"
 # A saved `true` wins over the environment, and a settings file that exists but
 # cannot be read counts as "required" so a damaged file never turns the gate off.
 REQUIRE_SIGNED_ENV = _PROFILE.env_name("REQUIRE_SIGNED")
+SIGNER_FINGERPRINTS_ENV = "HYDRA_UMC_UPDATER_SIGNER_FINGERPRINTS"
+MIN_FREE_MB_ENV = "HYDRA_UMC_UPDATER_MIN_FREE_MB"
 #: A release is proven by the signature of its annotated tag. With this set to 1, a signature of the commit itself is accepted as well.
 ACCEPT_SIGNED_COMMIT_ENV = _PROFILE.env_name("ACCEPT_SIGNED_COMMIT")
 
@@ -278,6 +280,47 @@ def _roll_back_promotion(path: Path, backup_path: Path) -> str | None:
     return None
 
 
+def _folder_size(root: Path) -> int:
+    total = 0
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def disk_shortage(installation: Path, workspace_root: Path) -> str | None:
+    """Why an update should not start for lack of space, or None. An update needs about one more copy of the installation plus a margin
+    (`HYDRA_UMC_UPDATER_MIN_FREE_MB`, 500 by default; 0 switches the check off)."""
+    try:
+        margin = int(os.environ.get(MIN_FREE_MB_ENV, "").strip() or 500)
+    except ValueError:
+        margin = 500
+    if margin <= 0:
+        return None
+    try:
+        free = shutil.disk_usage(workspace_root).free
+    except OSError:
+        return None
+    needed = _folder_size(installation) + margin * 1024 * 1024
+    if free >= needed:
+        return None
+    return (
+        f"not enough free space to update: about {needed // (1024 * 1024)} MB are needed and {free // (1024 * 1024)} MB are free - "
+        "`prune-backups` removes old backups"
+    )
+
+
+def _stamp(folder: Path) -> None:
+    """A backup is dated by when it was set aside, not by the last change of a file in it."""
+    try:
+        os.utime(folder)
+    except OSError:
+        pass
+
+
 def _python_for_venv() -> str | None:
     """The interpreter that creates a virtual environment: the one running this updater, or, when it is a frozen application, one found on the PATH."""
     if not getattr(sys, "frozen", False):
@@ -343,6 +386,24 @@ def _needs_commit_signature(pin: PinSpec | None) -> bool:
     return signature_required() and not (pin is not None and pin.signed_train)
 
 
+def allowed_signer_fingerprints() -> set[str]:
+    """The key fingerprints a signature must come from (`HYDRA_UMC_UPDATER_SIGNER_FINGERPRINTS`, comma separated). Empty: any key git accepts."""
+    return {item.strip() for item in os.environ.get(SIGNER_FINGERPRINTS_ENV, "").split(",") if item.strip()}
+
+
+def _signer_allowed(raw: str) -> bool:
+    """Whether the `--raw` report of git names one of the allowed fingerprints (ssh `SHA256:...`, or the gpg `VALIDSIG` line)."""
+    wanted = allowed_signer_fingerprints()
+    if not wanted:
+        return True
+    found = set(re.findall(r"SHA256:[A-Za-z0-9+/=]+", raw))
+    for line in raw.splitlines():
+        parts = line.split()
+        if parts[:2] == ["[GNUPG:]", "VALIDSIG"]:
+            found.update(parts[2:])
+    return bool(found & wanted)
+
+
 def verify_candidate_signature(staging_path: Path, ref: str = "HEAD", tag: str | None = None) -> tuple[bool, str]:
     """Asks git whether the candidate `ref` (HEAD by default) is signed by someone this machine trusts. Returns (ok, detail); a
     missing gpg/ssh tool, no signature and a signature by an unknown key all come back as not ok. When an allowed-signers file is
@@ -368,10 +429,13 @@ def verify_candidate_signature(staging_path: Path, ref: str = "HEAD", tag: str |
         problems.append(detail)
     if tag and os.environ.get(ACCEPT_SIGNED_COMMIT_ENV, "").strip().lower() not in {"1", "true", "yes", "on"}:
         return False, "\n".join(problems)
-    result = _run([*cmd, "verify-commit", ref], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
+    raw = ["--raw"] if allowed_signer_fingerprints() else []
+    result = _run([*cmd, "verify-commit", *raw, ref], cwd=staging_path, capture_output=True, timeout=GIT_TIMEOUT_S)
     detail = _command_output(result).strip()
     if result.returncode != 0:
         return False, "\n".join([*problems, detail or f"git verify-commit exited {result.returncode}"])
+    if not _signer_allowed(detail):
+        return False, "\n".join([*problems, f"the commit is signed by a key that is not listed in {SIGNER_FINGERPRINTS_ENV}"])
     return True, detail
 
 
@@ -386,10 +450,13 @@ def _verify_signed_tag(git: list[str], repo: Path, tag: str, ref: str) -> tuple[
     target = _run(["git", "rev-parse", "--verify", "--quiet", f"{full}^{{commit}}"], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
     if wanted.returncode != 0 or target.returncode != 0 or wanted.stdout.strip() != target.stdout.strip():
         return False, f"the tag {tag} does not point at the commit to be installed"
-    result = _run([*git, "verify-tag", full], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
+    raw = ["--raw"] if allowed_signer_fingerprints() else []
+    result = _run([*git, "verify-tag", *raw, full], cwd=repo, capture_output=True, timeout=GIT_TIMEOUT_S)
     detail = _command_output(result).strip()
     if result.returncode != 0:
         return False, detail or f"git verify-tag exited {result.returncode}"
+    if not _signer_allowed(detail):
+        return False, f"the tag {tag} is signed by a key that is not listed in {SIGNER_FINGERPRINTS_ENV}"
     return True, detail
 
 
@@ -1310,6 +1377,9 @@ def clone_or_pull(
     if not candidate_sha:
         return InstallResult(False, f"could not resolve the fetched candidate to a real commit; {path} was not modified")
 
+    shortage = disk_shortage(path, workspace_root)
+    if shortage:
+        return InstallResult(False, f"{shortage}; {path} was not modified")
     staging_path = workspace_root / f".{entry.name}.update-{uuid4().hex}"
     _checkpoint(progress, "source", "Cloning the installed checkout into an isolated staging area for verification.")
     # The staging checkout gets a full copy of the repository of the installed one, not a clone of it: a clone drops the
@@ -1449,6 +1519,7 @@ def clone_or_pull(
             f"using it and try again; the installation was left exactly as it was",
             build_result.output,
         )
+    _stamp(backup_path)
     if journal:
         journal.advance(promotion_id, PromotionPhase.BACKED_UP)  # type: ignore[arg-type]
     try:
@@ -1483,6 +1554,15 @@ def clone_or_pull(
     if recreate_venv_enabled():
         venv_result = recreate_venv(path, backup_path, progress=progress)
         if not venv_result.ok:
+            if rollback_on_unhealthy_enabled() and _roll_back_promotion(path, backup_path) is None:
+                if journal:
+                    journal.complete(promotion_id)  # type: ignore[arg-type]
+                return InstallResult(
+                    False,
+                    f"Promoted {path} to v{candidate.version} (commit {sha_label}), but its .venv could not be recreated: "
+                    f"{venv_result.message}. The previous installation was put back and the new one was kept next to it",
+                    venv_result.output or build_result.output,
+                )
             return InstallResult(
                 False,
                 f"Promoted {path} to v{candidate.version} (commit {sha_label}), but its .venv could not be recreated: "
@@ -1678,6 +1758,7 @@ ORPHAN_STAGING_AGE_S = 2 * 60 * 60
 
 _STAGING_MARKERS = (".update-", ".clone-")
 _BACKUP_NAME = re.compile(r"^(?P<name>.+)\.backup-[0-9a-f]{8}$")
+_UNHEALTHY_NAME = re.compile(r"^(?P<name>.+)\.unhealthy-[0-9a-f]{8}$")
 
 
 def cleanup_orphaned_staging(workspace_root: Path, *, older_than_s: float = ORPHAN_STAGING_AGE_S) -> list[Path]:
@@ -1708,18 +1789,56 @@ def cleanup_orphaned_staging(workspace_root: Path, *, older_than_s: float = ORPH
 def list_backups(workspace_root: Path) -> dict[str, list[Path]]:
     """The `<name>.backup-<8 hex>` directories of the workspace, newest first,
     grouped by project name."""
+    return _named_folders(workspace_root, _BACKUP_NAME)
+
+
+def _named_folders(workspace_root: Path, pattern: re.Pattern[str]) -> dict[str, list[Path]]:
     groups: dict[str, list[Path]] = {}
     try:
         entries = list(workspace_root.iterdir())
     except OSError:
         return groups
     for entry_path in entries:
-        match = _BACKUP_NAME.match(entry_path.name)
+        match = pattern.match(entry_path.name)
         if match and entry_path.is_dir():
             groups.setdefault(match.group("name"), []).append(entry_path)
     for paths in groups.values():
         paths.sort(key=lambda candidate: candidate.stat().st_mtime, reverse=True)
     return groups
+
+
+def list_unhealthy(workspace_root: Path) -> dict[str, list[Path]]:
+    """The `<name>.unhealthy-<8 hex>` directories (versions that were rolled back), newest first, grouped by project name."""
+    return _named_folders(workspace_root, _UNHEALTHY_NAME)
+
+
+def rollback_project(workspace_root: Path, name: str) -> InstallResult:
+    """Puts the newest backup of `name` back in place. The version in use becomes a backup itself, and its local data goes with the restored one."""
+    path = workspace_root / name
+    backups = list_backups(workspace_root).get(name)
+    if not backups:
+        return InstallResult(False, f"there is no backup of {name} in {workspace_root}")
+    if not path.is_dir():
+        return InstallResult(False, f"{name} is not installed at {path}")
+    if _is_running_from(path) and sys.platform == "win32":
+        return InstallResult(False, f"{name} is running from {path}; run the rollback from a copy of the updater outside this checkout")
+    restored = backups[0]
+    try:
+        _carry_over_local_data(path, restored)
+    except CarryOverError as exc:
+        return InstallResult(False, f"{exc}; nothing was changed")
+    current = workspace_root / f"{name}.backup-{uuid4().hex[:8]}"
+    try:
+        path.rename(current)
+    except OSError as exc:
+        return InstallResult(False, f"could not move {path} aside ({type(exc).__name__}: {exc}); nothing was changed")
+    try:
+        restored.rename(path)
+    except OSError as exc:
+        current.rename(path)
+        return InstallResult(False, f"could not restore {restored} ({type(exc).__name__}: {exc}); nothing was changed")
+    _stamp(current)
+    return InstallResult(True, f"{restored.name} is back at {path}; the version that was in use is kept at {current}")
 
 
 def prune_backups(workspace_root: Path, *, keep: int = 2, dry_run: bool = False) -> list[Path]:
@@ -1729,7 +1848,7 @@ def prune_backups(workspace_root: Path, *, keep: int = 2, dry_run: bool = False)
     if keep < 0:
         raise ValueError("keep must not be negative")
     removed: list[Path] = []
-    for paths in list_backups(workspace_root).values():
+    for paths in [*list_backups(workspace_root).values(), *list_unhealthy(workspace_root).values()]:
         for old in paths[keep:]:
             if dry_run:
                 removed.append(old)

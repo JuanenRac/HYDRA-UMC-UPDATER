@@ -13,6 +13,8 @@ import QtQuick.Dialogs
 import QtQuick.VectorImage
 
 ApplicationWindow {
+    // closing in the middle of an install would cut it at any point
+    onClosing: (close) => { if (backend.busy) { close.accepted = false; backend.noteCloseRefused() } }
     id: window
     width: 1500
     height: 900

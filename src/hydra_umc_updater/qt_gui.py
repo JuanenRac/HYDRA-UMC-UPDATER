@@ -22,6 +22,7 @@ import ctypes
 import logging
 import sys
 import threading
+from dataclasses import replace
 import time
 import traceback
 import webbrowser
@@ -334,7 +335,8 @@ class UpdaterBridge(QObject):
         if language not in {code for code, _label in i18n.LANGUAGES}:
             return
         self._lang = language
-        i18n.save_lang_preference(language)
+        if not i18n.save_lang_preference(language):
+            self._append_activity(self._t("msg_settings_not_saved", path=settings.SETTINGS_PATH))
         self.languageChanged.emit()
         self.deployOptionsChanged.emit()
         self.projectsChanged.emit()
@@ -369,7 +371,8 @@ class UpdaterBridge(QObject):
         self._workspace_root = Path(path)
         # Remember this choice, so it is not reset to
         # main.py's own default_workspace_root() on every single launch.
-        settings.save_workspace_root(self._workspace_root)
+        if not settings.save_workspace_root(self._workspace_root):
+            self._append_activity(self._t("msg_settings_not_saved", path=settings.SETTINGS_PATH))
         self._append_activity(self.text("log_workspace_changed").format(path=self._workspace_root))
         self.summaryChanged.emit()
         self.refresh(False)
@@ -380,6 +383,10 @@ class UpdaterBridge(QObject):
             webbrowser.open(f"https://github.com/{GITHUB_OWNER}/{self._selected}")
 
     # -- Actual updater operations --------------------------------------
+    @Slot()
+    def noteCloseRefused(self) -> None:
+        self._append_activity(self.text("msg_close_while_busy"))
+
     @Slot(bool)
     def refresh(self, offline: bool) -> None:
         if self._busy:
@@ -387,6 +394,8 @@ class UpdaterBridge(QObject):
         self._set_busy(True, self.text("status_scanning"))
         self._append_activity(self.text("log_local_scan"))
         local_discovery = discover_workspace(self._workspace_root)
+        for error in local_discovery.errors:
+            self._append_activity(f"WARNING: {error}")
         self._locals = list(local_discovery.projects)
         self._remotes = {}
         self.projectsChanged.emit()
@@ -530,7 +539,8 @@ class UpdaterBridge(QObject):
 
                 try:
                     outcome.extend(
-                        install_or_update(
+                        result if result.ok else replace(result, message=f"{selected.entry.name}: {result.message}")
+                        for result in install_or_update(
                             selected.entry,
                             workspace_root,
                             build=not skip_build,
@@ -639,7 +649,6 @@ class UpdaterBridge(QObject):
         self.operationChanged.emit()
 
     def _finish_operation(self, ok: bool, outcome: list[Any]) -> None:
-        failed_step = next((result for result in outcome if not result.ok), None)
         if ok:
             for step in self._operation_steps:
                 if step["state"] != "skipped":
@@ -650,7 +659,11 @@ class UpdaterBridge(QObject):
         else:
             active = next((step for step in self._operation_steps if step["state"] == "active"), self._operation_steps[0])
             active["state"] = "failed"
-            active["detail"] = failed_step.message if failed_step is not None else self.text("checkpoint_failed")
+            # every failure of a batch stays on screen, not only the first one
+            failures = [result.message for result in outcome if not result.ok]
+            active["detail"] = "\n".join(failures) if failures else self.text("checkpoint_failed")
+            for message in failures:
+                self._append_activity(message)
             self._active_phase = active["id"]
         for result in outcome:
             output = getattr(result, "output", "")

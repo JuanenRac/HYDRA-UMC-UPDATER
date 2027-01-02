@@ -43,7 +43,9 @@ from .install import (
     WorkspaceLock,
     install_or_update,
     list_backups,
+    list_unhealthy,
     prune_backups,
+    rollback_project,
     signature_required,
 )
 
@@ -187,6 +189,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         payload["installed_count"] = installed_count
         payload["outdated_count"] = outdated_count
         payload["total"] = len(locals_)
+        payload["errors"] = list(local_discovery.errors)
         payload["common_notices"] = [notice.as_dict() for notice in common_notices]
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
@@ -279,6 +282,12 @@ def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> i
         )
     print(f"{'Updating' if expect_installed else 'Installing'} {entry.name} into {workspace_root} ...")
 
+    if not getattr(args, "yes", True):
+        local = local_by_name.get(entry.name)
+        installed_version = next((str(s.version) for s in local_discovery.projects if s.entry.name == entry.name), None) if local else None
+        question = f"Update {entry.name} {installed_version or ''} in {workspace_root}?" if expect_installed else f"Install {entry.name} into {workspace_root}?"
+        if not _confirmed(question):
+            return 1
     results = install_or_update(entry, workspace_root, build=not args.no_build)
     ok = all(r.ok for r in results)
     for r in results:
@@ -672,7 +681,11 @@ def cmd_package(args: argparse.Namespace) -> int:
             finally:
                 if scratch is not None:
                     scratch.cleanup()
-            installed_text = pkg("installed", "Installed.", name=result.name, version=result.version)
+            installed_text = (
+                pkg("installed", "Installed.", name=result.name, version=result.version)
+                if result.signed
+                else pkg("installed_unsigned", "Installed, unsigned.", name=result.name, version=result.version)
+            )
     except release_channel.ReleaseError as exc:
         print("ERROR: " + _say(lang, "rel_", exc.code, str(exc), **exc.params), file=sys.stderr)
         return 1
@@ -762,6 +775,36 @@ def cmd_evidence(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_rollback(args: argparse.Namespace) -> int:
+    workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
+    if not args.yes and not _confirmed(f"Put the newest backup of {args.project} back in place of the installed version?"):
+        return 1
+    lock = WorkspaceLock(workspace_root)
+    try:
+        lock.acquire()
+    except (WorkspaceBusyError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    try:
+        result = rollback_project(workspace_root, args.project)
+    finally:
+        lock.release()
+    print(("OK  " if result.ok else "FAIL ") + result.message)
+    return 0 if result.ok else 1
+
+
+def _confirmed(question: str) -> bool:
+    """Asks before something that changes an installation; scripts pass `--yes`."""
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().casefold() in {"y", "yes"}:
+        return True
+    print("Nothing was changed (answer y, or pass --yes in a script).", file=sys.stderr)
+    return False
+
+
 def cmd_prune_backups(args: argparse.Namespace) -> int:
     workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
     if args.keep < 0:
@@ -774,7 +817,7 @@ def cmd_prune_backups(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     try:
-        groups = list_backups(workspace_root)
+        groups = {**list_backups(workspace_root), **{f"{name}.unhealthy": paths for name, paths in list_unhealthy(workspace_root).items()}}
         total = sum(len(paths) for paths in groups.values())
         removed = prune_backups(workspace_root, keep=args.keep, dry_run=args.dry_run)
     finally:
@@ -805,13 +848,21 @@ def build_parser() -> argparse.ArgumentParser:
     install_p.add_argument("project", help="Exact project name (see `status` for the full list).")
     install_p.add_argument("--workspace", help="Workspace root (default: this tool's own parent directory).")
     install_p.add_argument("--no-build", action="store_true", help="Clone only - skip running the project's own build script.")
+    install_p.add_argument("--yes", action="store_true", help="Do not ask before installing (for scripts).")
     install_p.set_defaults(func=cmd_install)
 
     update_p = subparsers.add_parser("update", help="Pull and rebuild ONE project that's already installed.")
     update_p.add_argument("project", help="Exact project name (see `status` for the full list).")
     update_p.add_argument("--workspace", help="Workspace root (default: this tool's own parent directory).")
     update_p.add_argument("--no-build", action="store_true", help="Pull only - skip running the project's own build script.")
+    update_p.add_argument("--yes", action="store_true", help="Do not ask before updating (for scripts).")
     update_p.set_defaults(func=cmd_update)
+
+    rollback_p = subparsers.add_parser("rollback", help="Put the newest backup of ONE project back in place of the installed version.")
+    rollback_p.add_argument("project", help="Exact project name.")
+    rollback_p.add_argument("--workspace", help="Workspace root (default: this tool's own parent directory).")
+    rollback_p.add_argument("--yes", action="store_true", help="Do not ask before (for scripts).")
+    rollback_p.set_defaults(func=cmd_rollback)
 
     train_p = subparsers.add_parser(
         "train",

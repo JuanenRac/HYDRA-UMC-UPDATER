@@ -345,6 +345,22 @@ never repeats or skips a line, a refused push is retried from the same envelope,
 than the outbox stops the export until someone looks at it. A line written before the evidence file kept a time
 takes the time of the export and is marked `atEstimated`. Taking the outbox into the ops agent is done on its side.
 
+### `rollback <PROJECT-NAME> [--workspace PATH] [--yes]`
+
+Puts the newest `<project>.backup-…` folder back in place. The version that was in use becomes a backup itself, and its local data goes with the restored one. It asks first; `--yes` answers for a script.
+
+### Questions before a change
+
+`install`, `update` and `rollback` ask `[y/N]` before they touch anything. Without an answer (no terminal) nothing is changed: a script passes `--yes`.
+
+### Setting up signatures on a new machine
+
+Signed commits and tags are required by default. Save the public keys you trust and point `allowed_signers_file` (in `~/.hydra_umc_updater_settings.json`) at them; each line is `name@example.com ssh-ed25519 AAAA…`. `ssh-keygen -lf file.pub` prints the fingerprint of a key. To accept only some of the keys git would accept, set `HYDRA_UMC_UPDATER_SIGNER_FINGERPRINTS` to their fingerprints, separated by commas.
+
+### Disk space
+
+An update does not start unless the workspace disk has room for one more copy of the installation plus `HYDRA_UMC_UPDATER_MIN_FREE_MB` megabytes (500 by default, 0 switches the check off).
+
 ### `prune-backups [--workspace PATH] [--keep N] [--dry-run]`
 
 Every promoted update leaves the previous installation beside the new one as
