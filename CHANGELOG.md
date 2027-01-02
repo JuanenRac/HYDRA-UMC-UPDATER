@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.5] - Rollback command and safer installs
+
 ### Added
 
 - `rollback <PROJECT>` puts the newest backup of a project back.
