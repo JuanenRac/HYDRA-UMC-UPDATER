@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from hydra_umc_updater import install, main as main_module, release_channel, settings
-from hydra_umc_updater.detect import LocalDiscovery
+from hydra_umc_updater import install, main as main_module, qt_gui, release_channel, settings
+from hydra_umc_updater.detect import LocalDiscovery, LocalStatus
 from hydra_umc_updater.install import InstallResult, clone_or_pull
 from test_install import _promotable_update, entry as install_entry
 from test_main_install_edges import args, entry, local, remote, stubs  # noqa: F401  (stubs is a fixture used by name)
-from test_qt_bridge_headless import _bridge, qt_app  # noqa: F401  (qt_app is a fixture used by name)
+from test_qt_bridge_headless import _bridge, _wait_until, qt_app  # noqa: F401  (qt_app is a fixture used by name)
 
 
 def _installed(root: Path, name: str, text: str) -> Path:
@@ -133,3 +133,40 @@ def test_prune_reports_backups_and_rolled_back_versions(tmp_path: Path, capsys: 
     _installed(tmp_path, "DEMO.unhealthy-bbbbbbbb", "2")
     assert main_module.cmd_prune_backups(argparse.Namespace(workspace=str(tmp_path), keep=0, dry_run=False)) == 0
     assert "2" in capsys.readouterr().out and list(tmp_path.glob("DEMO.*")) == []
+
+
+def test_a_batch_names_each_project_that_failed(qt_app, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    bridge = _bridge(qt_app, tmp_path, monkeypatch)
+    names = ("HYDRA-UMC-A", "HYDRA-UMC-B", "HYDRA-UMC-C")
+    bridge._locals = [LocalStatus(entry=entry(name), path=tmp_path / name, installed=False, version=None) for name in names]
+    monkeypatch.setattr(bridge, "refresh", lambda offline: None)
+
+    def fake(chosen, root, build=True, progress=None):
+        progress("preflight", "checking")
+        if chosen.name.endswith("C"):
+            raise OSError("disk gone")
+        return [InstallResult(chosen.name.endswith("A"), "done" if chosen.name.endswith("A") else "build failed", "line one\nline two")]
+
+    monkeypatch.setattr(qt_gui, "install_or_update", fake)
+    assert bridge.batchNames("install") == list(names) and "HYDRA-UMC-B" in bridge.batchPreview("install")
+    assert bridge.batchNames("something") == []
+    bridge.performBatch("install", True, list(names))
+    assert _wait_until(qt_app, lambda: not bridge.busy)
+    shown = "\n".join(bridge._activity)
+    assert "HYDRA-UMC-B: build failed" in shown and "HYDRA-UMC-C: OSError: disk gone" in shown
+
+
+def test_one_action_hands_back_a_result_even_when_it_breaks(qt_app, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    bridge = _bridge(qt_app, tmp_path, monkeypatch)
+    bridge._locals = [LocalStatus(entry=entry("HYDRA-UMC-A"), path=tmp_path / "HYDRA-UMC-A", installed=False, version=None)]
+    bridge._selected = "HYDRA-UMC-A"
+    monkeypatch.setattr(bridge, "refresh", lambda offline: None)
+
+    def broken(chosen, root, build=True, progress=None):
+        progress("preflight", "checking")
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(qt_gui, "install_or_update", broken)
+    bridge.performSelected("install", True)
+    assert _wait_until(qt_app, lambda: not bridge.busy)
+    assert "OSError: disk gone" in "\n".join(bridge._activity)
