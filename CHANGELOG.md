@@ -27,7 +27,7 @@
 - The time limit of a build now reaches the processes it started.
 - A first installation cut before its build ended is set aside instead of being listed as up to date.
 - A failed `git log` is no longer taken as "no local commits".
-- A new `.venv` that cannot be created puts the previous installation back.
+- With `HYDRA_UMC_UPDATER_ROLLBACK_ON_UNHEALTHY` on, a new `.venv` that cannot be created puts the previous installation back.
 - `status --json` lists the broken manifests, and the windows name them.
 - The windows do not close in the middle of an operation, a batch names every project that failed, and the older window warns when signatures are off.
 - A package with no signature is no longer reported as installed from a signed one, and a setting that cannot be saved is said.
