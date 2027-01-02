@@ -121,7 +121,7 @@ def test_a_settings_write_that_fails_leaves_no_temporary_file(tmp_path: Path, mo
 
     monkeypatch.setattr(settings, "SETTINGS_PATH", tmp_path / "settings.json")
     monkeypatch.setattr(settings.os, "replace", full)
-    assert settings.save_recreate_venv(False) is False
+    assert settings.save_workspace_root(tmp_path) is False
     assert list(tmp_path.glob("*.tmp")) == [] and not (tmp_path / "settings.json").exists()
 
 
