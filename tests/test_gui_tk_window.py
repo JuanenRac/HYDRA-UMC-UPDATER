@@ -65,7 +65,7 @@ def window(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         _local("BETA", None, installed=False),
         _local("GAMMA", "2.0.0", deploy="mobile"),
     ]
-    monkeypatch.setattr(gui, "discover_workspace", lambda _root: SimpleNamespace(projects=list(projects)))
+    monkeypatch.setattr(gui, "discover_workspace", lambda _root: SimpleNamespace(projects=list(projects), errors=()))
     monkeypatch.setattr(gui, "discover_remote_projects", lambda **_kw: (_ for _ in ()).throw(RuntimeError("no network in the tests")))
     monkeypatch.setattr(gui, "fetch_all", lambda _entries: {})
     monkeypatch.setattr(tk.Toplevel, "grab_set", lambda self: None, raising=False)
@@ -278,3 +278,10 @@ def test_the_about_window_opens_and_closes(window) -> None:
     dialogs = [child for child in app.root.winfo_children() if isinstance(child, tk.Toplevel)]
     assert len(dialogs) == 1
     dialogs[0].destroy()
+
+
+def test_a_broken_manifest_is_named_in_the_log(window, monkeypatch: pytest.MonkeyPatch) -> None:
+    app, projects = window
+    monkeypatch.setattr(gui, "discover_workspace", lambda _root: SimpleNamespace(projects=list(projects), errors=["DELTA: invalid manifest: invalid JSON"]))
+    app._refresh(offline=True)
+    assert "DELTA: invalid manifest" in app.activity_log.get("1.0", "end")

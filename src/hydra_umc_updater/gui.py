@@ -561,6 +561,8 @@ class UpdaterGUI:
         self._set_busy(True, self.t("status_scanning"))
         self._append_log(self.t("log_local_scan"))
         local_discovery = discover_workspace(self.workspace_root)
+        for error in local_discovery.errors:
+            self._append_log(f"WARNING: {error}")
         self.locals_ = list(local_discovery.projects)
         self.remotes = {}
         self._refresh_deploy_filter()

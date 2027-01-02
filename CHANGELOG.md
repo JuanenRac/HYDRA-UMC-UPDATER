@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- The fallback (Tk) window names the projects whose manifest cannot be read in its activity log.
 - A new `.venv` after an update also installs the project of its `pyproject.toml`, so its program is there.
 - The batch confirmation runs exactly the list it showed, and the notes panel follows the selected project.
 - No console window flashes for the git calls, a `Retry-After` of more than a minute is not slept on, and the manifest validator accepts the three-number version of a `package.json`.
