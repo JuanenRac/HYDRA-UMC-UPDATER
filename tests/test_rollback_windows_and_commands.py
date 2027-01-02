@@ -43,14 +43,17 @@ def test_the_rollback_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, c
     assert (tmp_path / "DEMO" / "version.txt").read_text(encoding="utf-8") == "1"
 
 
-def test_the_rollback_command_waits_for_no_other_operation(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
-    lock = install.WorkspaceLock(tmp_path)
-    lock.acquire()
-    try:
-        assert _rollback(tmp_path) == 1
-    finally:
-        lock.release()
-    assert "ERROR" in capsys.readouterr().err
+def test_the_rollback_command_waits_for_no_other_operation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    class Busy:
+        def __init__(self, root: Path) -> None:
+            pass
+
+        def acquire(self) -> None:
+            raise main_module.WorkspaceBusyError("another install or update is already running")
+
+    monkeypatch.setattr(main_module, "WorkspaceLock", Busy)
+    assert _rollback(tmp_path) == 1
+    assert "already running" in capsys.readouterr().err
 
 
 def test_a_carry_over_failure_stops_a_rollback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
